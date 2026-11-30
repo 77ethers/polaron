@@ -1,27 +1,77 @@
 CC      ?= gcc
 CFLAGS  ?= -std=c99 -O3 -Wall -Wextra -Werror -Wpedantic -Iinclude -Isrc
 AR      ?= ar
+SIMD    ?= auto
 
-SRCS     = src/keccak.c src/polaron128f.c
-OBJS     = $(SRCS:.c=.o)
-LIB      = libpolaron.a
-TEST_BIN = tests/test_polaron
+UNAME_M := $(shell uname -m)
+ifeq ($(SIMD),auto)
+  ifneq (,$(filter x86_64 amd64,$(UNAME_M)))
+    USE_X86_SIMD = 1
+  else
+    USE_X86_SIMD = 0
+  endif
+else ifeq ($(SIMD),portable)
+  USE_X86_SIMD = 0
+else
+  USE_X86_SIMD = 1
+endif
 
-.PHONY: all test clean
+PORTABLE_SRCS = \
+	src/cpu_features.c \
+	src/keccak.c \
+	src/keccak_x4.c \
+	src/polaron_arith.c \
+	src/aes128.c \
+	src/gf2_136.c \
+	src/polaron128f.c
+
+AVX2_SRCS   = src/keccak_x4_avx2.c src/polaron_arith_avx2.c
+AESNI_SRCS  = src/aes128_aesni.c
+PCLMUL_SRCS = src/gf2_136_pclmul.c
+
+ifeq ($(USE_X86_SIMD),1)
+  OBJS = $(PORTABLE_SRCS:.c=.o) $(AVX2_SRCS:.c=.o) $(AESNI_SRCS:.c=.o) $(PCLMUL_SRCS:.c=.o)
+  BASE_CFLAGS = $(CFLAGS)
+else
+  OBJS = $(PORTABLE_SRCS:.c=.o)
+  BASE_CFLAGS = $(CFLAGS) -DPOLARON_NO_SIMD
+endif
+
+LIB           = libpolaron.a
+TEST_BIN      = tests/test_polaron
+TEST_SIMD_BIN = tests/test_simd
+
+.PHONY: all test test-simd clean
 
 all: $(LIB)
 
+src/%_avx2.o: src/%_avx2.c
+	$(CC) $(BASE_CFLAGS) -mavx2 -c $< -o $@
+
+src/%_aesni.o: src/%_aesni.c
+	$(CC) $(BASE_CFLAGS) -maes -c $< -o $@
+
+src/%_pclmul.o: src/%_pclmul.c
+	$(CC) $(BASE_CFLAGS) -mpclmul -c $< -o $@
+
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(BASE_CFLAGS) -c $< -o $@
 
 $(LIB): $(OBJS)
 	$(AR) rcs $@ $^
 
 $(TEST_BIN): $(LIB) tests/test_polaron.c
-	$(CC) $(CFLAGS) tests/test_polaron.c $(LIB) -o $@
+	$(CC) $(BASE_CFLAGS) tests/test_polaron.c $(LIB) -o $@
 
-test: $(TEST_BIN)
+$(TEST_SIMD_BIN): $(LIB) tests/test_simd.c
+	$(CC) $(BASE_CFLAGS) tests/test_simd.c $(LIB) -o $@
+
+test-simd: $(TEST_SIMD_BIN)
+	./$(TEST_SIMD_BIN)
+
+test: $(TEST_BIN) $(TEST_SIMD_BIN)
+	./$(TEST_SIMD_BIN)
 	./$(TEST_BIN) ../test_vectors/polaron128f_kat.json
 
 clean:
-	rm -f $(OBJS) $(LIB) $(TEST_BIN)
+	rm -f $(PORTABLE_SRCS:.c=.o) $(AVX2_SRCS:.c=.o) $(AESNI_SRCS:.c=.o) $(PCLMUL_SRCS:.c=.o) $(LIB) $(TEST_BIN) $(TEST_SIMD_BIN)

@@ -2,7 +2,7 @@ name: Polaron CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, phase2 ]
   pull_request:
     branches: [ main ]
 
@@ -12,6 +12,7 @@ jobs:
     strategy:
       matrix:
         cc: [ gcc, clang ]
+        simd: [ auto, portable ]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,12 +27,13 @@ jobs:
           python3 reference_py/generate_kats.py
           git diff --exit-code test_vectors/polaron128f_kat.json
 
-      - name: Build and test constant-time C99 libpolaron (${{ matrix.cc }})
+      - name: Build and test constant-time C99 libpolaron (${{ matrix.cc }}, SIMD=${{ matrix.simd }})
         run: |
           make -C c clean
-          make -C c CC=${{ matrix.cc }} test
+          make -C c CC=${{ matrix.cc }} SIMD=${{ matrix.simd }} test
 
       - name: Run research simulations & red-team attack suite
+        if: matrix.simd == 'auto'
         run: |
           python3 research/experiments.py
           python3 research/benchmark_v2.py

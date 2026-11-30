@@ -4,6 +4,7 @@
 *.so
 *.dylib
 c/tests/test_polaron
+c/tests/test_simd
 
 # Python
 __pycache__/
