@@ -8,6 +8,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "polaron.h"
+#include "cpu_features.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,7 +55,7 @@ static const char *find_json_str(const char *cursor, const char *key, size_t *ou
     return p;
 }
 
-static int run_kat_file(const char *path) {
+static int run_kat_file(const char *path, int verbose) {
     FILE *fp = fopen(path, "rb");
     if (!fp) {
         fprintf(stderr, "ERROR: cannot open KAT file %s\n", path);
@@ -173,8 +174,10 @@ static int run_kat_file(const char *path) {
             }
         }
 
-        printf("  [PASS] KAT[%d]: Python == C99 bit-for-bit (PK=%u B, Sig=%u B, Verify=OK)\n",
-               count, POLARON128F_PK_BYTES, POLARON128F_SIG_BYTES);
+        if (verbose) {
+            printf("  [PASS] KAT[%d]: Python == C99 bit-for-bit (PK=%u B, Sig=%u B, Verify=OK)\n",
+                   count, POLARON128F_PK_BYTES, POLARON128F_SIG_BYTES);
+        }
         count++;
     }
 
@@ -184,14 +187,26 @@ static int run_kat_file(const char *path) {
 
 int main(int argc, char **argv) {
     const char *kat_path = (argc > 1) ? argv[1] : "../test_vectors/polaron128f_kat.json";
+    uint32_t hw = polaron_cpu_features();
+    const char *backend = (hw & POLARON_CPU_AVX2) ? "AVX2 4-way Keccak + F_251 SIMD" : "Portable C99";
 
     printf("==========================================================================\n");
     printf("libpolaron C99 (Polaron-128f) Cross-Language KAT & Bare-Metal Benchmark\n");
+    printf("Active Backend: %s\n", backend);
     printf("==========================================================================\n\n");
 
     printf("[1] Cross-Language KAT Verification (reference_py <-> constant-time C99)\n");
-    if (run_kat_file(kat_path) != 0) {
+    if (run_kat_file(kat_path, 1) != 0) {
         return 1;
+    }
+    if (hw & POLARON_CPU_AVX2) {
+        polaron_cpu_set_override(0U, 1);
+        if (run_kat_file(kat_path, 0) != 0) {
+            fprintf(stderr, "FAIL: Portable C99 fallback KAT check failed!\n");
+            return 1;
+        }
+        polaron_cpu_set_override(0U, 0);
+        printf("  [PASS] Runtime-dispatched AVX2 == Portable C99 fallback bit-for-bit!\n");
     }
     printf("  [PASS] All tamper, wrong-message, wrong-PK, and non-canonical checks rejected!\n\n");
 
@@ -226,7 +241,7 @@ int main(int argc, char **argv) {
     }
     double ms_ver = (now_ms() - t0) / iters;
 
-    printf("[2] Bare-Metal Portable C99 (-O3, avg over %d runs)\n", iters);
+    printf("[2] Bare-Metal Benchmark (%s, -O3, avg over %d runs)\n", backend, iters);
     printf("  KeyGen: %6.2f ms  (SK=%u B, PK=%u B)\n", ms_kg, POLARON128F_SK_BYTES, POLARON128F_PK_BYTES);
     printf("  Sign:   %6.2f ms  (Sig=%u B = %.2f KB)\n", ms_sign, POLARON128F_SIG_BYTES, POLARON128F_SIG_BYTES / 1024.0);
     printf("  Verify: %6.2f ms  (all_valid=%s)\n", ms_ver, ok_all == 0 ? "True" : "False");

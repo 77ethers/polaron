@@ -2,7 +2,7 @@ name: Polaron CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, phase2 ]
   pull_request:
     branches: [ main ]
 
@@ -12,6 +12,7 @@ jobs:
     strategy:
       matrix:
         cc: [ gcc, clang ]
+        simd: [ auto, portable ]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,14 +25,41 @@ jobs:
       - name: Verify Python reference KAT reproducibility
         run: |
           python3 reference_py/generate_kats.py
-          git diff --exit-code test_vectors/polaron128f_kat.json
+          python3 reference_py/generate_kats_128s.py
+          python3 reference_py/generate_kats_hybrid.py
+          git diff --exit-code test_vectors/polaron128f_kat.json test_vectors/polaron128s_kat.json test_vectors/polaron_hybrid_kat.json
 
-      - name: Build and test constant-time C99 libpolaron (${{ matrix.cc }})
+      - name: Build and test constant-time C99 libpolaron (${{ matrix.cc }}, SIMD=${{ matrix.simd }})
         run: |
           make -C c clean
-          make -C c CC=${{ matrix.cc }} test
+          make -C c CC=${{ matrix.cc }} SIMD=${{ matrix.simd }} test
 
       - name: Run research simulations & red-team attack suite
+        if: matrix.simd == 'auto'
         run: |
           python3 research/experiments.py
           python3 research/benchmark_v2.py
+
+  side-channel-ci:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Valgrind for ctgrind taint verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+
+      - name: Run Valgrind ctgrind constant-time taint suite (${{ matrix.cc }})
+        run: |
+          make -C c clean
+          make -C c CC=${{ matrix.cc }} test-ctgrind
+
+      - name: Run dudect Welch's t-test timing side-channel suite (${{ matrix.cc }})
+        run: |
+          make -C c clean
+          make -C c CC=${{ matrix.cc }} DUDECT_FLAGS="--quick" test-dudect
