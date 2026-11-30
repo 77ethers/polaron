@@ -4,6 +4,7 @@
 *.so
 *.dylib
 c/tests/test_polaron
+c/tests/test_polaron128s
 c/tests/test_simd
 
 # Python
