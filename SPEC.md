@@ -1,6 +1,6 @@
 # Polaron Specification (`v0.2-draft`)
 
-> **Status:** Experimental Draft — Both `Polaron-128f` and `Polaron-128s` have Python reference implementations (`reference_py/`) and constant-time C99 + x86_64 SIMD cores (`libpolaron`) cross-verified bit-for-bit against deterministic JSON KATs in `test_vectors/`.
+> **Status:** Experimental Draft — `Polaron-128f`, `Polaron-128s`, and built-in `Ed25519 + Polaron-128f / Polaron-128s` hybrid composites all have zero-dependency Python references (`reference_py/`) and constant-time C99 + x86_64 SIMD cores (`libpolaron`) cross-verified bit-for-bit against deterministic JSON KATs in `test_vectors/`.
 
 ---
 
@@ -174,7 +174,49 @@ Inputs: `sk_seed[32]`, `msg`, `opt_rand[32]`.
 
 ---
 
-## 5. Soundness Bounds
+## 5. Normative Specification: Hybrid Composite Signatures (`v1`)
+
+To guarantee classical security (128-bit elliptic-curve discrete log) simultaneously with post-quantum security (`Polaron-128f` / `Polaron-128s`), `libpolaron` specifies two non-separable, domain-separated, public-key-bound composite signature profiles built over standalone **RFC 8032 PureEdDSA (Ed25519)**:
+
+| Hybrid Profile | SK | PK Layout | Sig Layout | Domain Label (30 B) |
+|---|---:|---|---|---|
+| **`Ed25519 + Polaron-128f`** | 32 B | **120 B** (`ed_pk[32] \|\| pq_pk[88]`) | **4,427 B** (`ed_sig[64] \|\| pq_sig[4363]`) | `"POLARON-HYBRID-ED25519-128F-V1"` |
+| **`Ed25519 + Polaron-128s`** | 32 B | **96 B** (`ed_pk[32] \|\| pq_pk[64]`) | **4,019 B** (`ed_sig[64] \|\| pq_sig[3955]`) | `"POLARON-HYBRID-ED25519-128S-V1"` |
+
+### 5.1 Master Seed Key Derivation (`keygen_seed`)
+From a single 32-byte master seed `sk_seed[32]`, independent component seeds are derived via `SHAKE256` with distinct 36-byte ASCII domain labels (`X ∈ {"F", "S"}`):
+1. `ed_seed[32] = SHAKE256("POLARON-HYBRID-ED25519-128" || X || "-V1-SK-ED" || sk_seed, 32)`
+2. `pq_seed[32] = SHAKE256("POLARON-HYBRID-ED25519-128" || X || "-V1-SK-PQ" || sk_seed, 32)`
+3. `ed_pk[32]   = Ed25519.KeyGen(ed_seed)` (RFC 8032 Section 5.1.5)
+4. `pq_pk       = Polaron128{f,s}.KeyGen(pq_seed)`
+5. Output `pk_hybrid = ed_pk || pq_pk` and `sk = sk_seed`.
+
+### 5.2 Domain-Separated, PK-Bound Signing (`sign_hedged`)
+Inputs: `sk_seed[32]`, `msg`, `opt_rand[32]` (`0^32` for deterministic KAT mode; 32 CSPRNG bytes for hedged mode).
+1. Re-derive `(ed_seed, pq_seed)` and `pk_hybrid = ed_pk || pq_pk` from `sk_seed`.
+2. Pre-hash the user message once:
+   $$\text{msg\_digest}[32] = \text{SHA3-256}(\texttt{"POLARON-HYBRID-MSG"} \parallel \text{msg})$$
+3. Form the fixed-size, domain-separated, PK-bound composite message `M'` (`182 B` for `128f`, `158 B` for `128s`):
+   $$M' = \text{DOMAIN\_LABEL}[30] \parallel \text{pk\_hybrid} \parallel \text{msg\_digest}[32]$$
+4. Sign `M'` with both component algorithms:
+   - `ed_sig[64] = Ed25519.Sign(ed_seed, M')` (deterministic RFC 8032 PureEdDSA)
+   - `pq_sig     = Polaron128{f,s}.SignHedged(pq_seed, M', opt_rand)`
+5. Output `sig_hybrid = ed_sig || pq_sig`.
+
+Binding `DOMAIN_LABEL || pk_hybrid || msg_digest` inside both signatures prevents cross-protocol stripping (a standalone Ed25519 or standalone Polaron signature over `msg` cannot validate as a hybrid component), mitigates key-substitution attacks, and keeps `M'` constant-size so C99 signing/verification require zero heap allocation for arbitrary message lengths.
+
+### 5.3 Strict AND-Verification (`verify`)
+1. Recompute `M' = DOMAIN_LABEL || pk_hybrid || SHA3-256("POLARON-HYBRID-MSG" || msg)`.
+2. Verify `sig_hybrid[0..63]` over `M'` under `pk_hybrid[0..31]` using **strict canonical RFC 8032 Ed25519** verification:
+   - Reject non-canonical scalars $S \ge L$ ($L = 2^{252} + 27742317777372353535851937790883648493$).
+   - Reject non-canonical point coordinates $y \ge 2^{255} - 19$ and invalid $x = 0$ with sign bit $1$ for both $A$ (`ed_pk`) and $R$ (`ed_sig[0..31]`).
+   - Enforce the exact cofactorless group equation $[S]B = R + [k]A$.
+3. Verify `sig_hybrid[64..]` over `M'` under `pk_hybrid[32..]` using `Polaron128{f,s}.Verify`.
+4. Accept **if and only if** both verifications succeed.
+
+---
+
+## 6. Soundness Bounds
 
 For any cheating prover who does not know $\mathbf{s}$ satisfying $G(\mathbf{s}) = \mathbf{v}$, the one-shot soundness error in the Random Oracle Model satisfies:
 - **`Polaron-128f`:**
