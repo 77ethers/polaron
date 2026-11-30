@@ -1,0 +1,20 @@
+# C build artifacts
+*.o
+*.a
+*.so
+*.dylib
+c/tests/test_polaron
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
