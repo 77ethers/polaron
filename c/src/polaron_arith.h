@@ -36,6 +36,13 @@ void polaron_leaf_acc_verify(
     size_t len
 );
 
+/*
+ * Constant-time oblivious compaction of 136 bytes keeping all bytes < 251
+ * in exact original order into out[0..count-1] (count <= 136).
+ * Returns total count of valid bytes (< 251) present in `in[0..135]`.
+ */
+size_t polaron_compact_lt251_136(uint8_t *out, size_t count, const uint8_t in[136]);
+
 #if !defined(POLARON_NO_SIMD) && (defined(__x86_64__) || defined(__amd64__)) && \
     (defined(__GNUC__) || defined(__clang__))
 uint32_t polaron_dot_u8_avx2(const uint8_t *a, const uint8_t *b, size_t len);
@@ -61,6 +68,7 @@ void polaron_leaf_acc_verify_avx2(
     uint32_t coeff,
     size_t len
 );
+size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t in[136]);
 #endif
 
 #endif /* POLARON_ARITH_H */

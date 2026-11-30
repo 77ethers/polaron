@@ -15,6 +15,7 @@
 #include "keccak.h"
 #include "keccak_x4.h"
 #include "polaron_arith.h"
+#include "ct_verify.h"
 #include <string.h>
 
 #define Q          251U
@@ -74,22 +75,22 @@ static inline uint8_t ct_mod251_u32(uint32_t x) {
     uint32_t q = (uint32_t)(((uint64_t)x * 17111423ULL) >> 32);
     uint32_t r = x - q * 251U;
     uint32_t sub = r - 251U;
-    uint32_t mask = -(sub >> 31); /* 0xFFFFFFFF if r < 251 else 0 */
-    return (uint8_t)((r & mask) | (sub & ~mask));
+    uint32_t mask_ge = polaron_ct_barrier_u32((sub >> 31) - 1U); /* 0xFFFFFFFF if r >= 251 else 0 */
+    return (uint8_t)(r - (251U & mask_ge));
 }
 
 static inline uint8_t ct_add251(uint8_t a, uint8_t b) {
     uint32_t s = (uint32_t)a + (uint32_t)b;
     uint32_t sub = s - 251U;
-    uint32_t mask = -(sub >> 31);
-    return (uint8_t)((s & mask) | (sub & ~mask));
+    uint32_t mask_ge = polaron_ct_barrier_u32((sub >> 31) - 1U);
+    return (uint8_t)(s - (251U & mask_ge));
 }
 
 static inline uint8_t ct_sub251(uint8_t a, uint8_t b) {
     uint32_t d = (uint32_t)a + 251U - (uint32_t)b;
     uint32_t sub = d - 251U;
-    uint32_t mask = -(sub >> 31);
-    return (uint8_t)((d & mask) | (sub & ~mask));
+    uint32_t mask_ge = polaron_ct_barrier_u32((sub >> 31) - 1U);
+    return (uint8_t)(d - (251U & mask_ge));
 }
 
 static int ct_memcmp(const uint8_t *a, const uint8_t *b, size_t len) {
@@ -111,7 +112,44 @@ static int ct_check_canonical(const uint8_t *buf, size_t len) {
     return bad ? -1 : 0;
 }
 
-/* Streaming SHAKE256 rejection sampler: outputs `count` bytes in [0, bound-1]. */
+/* Constant-time SHAKE256 sampler for secret witness s (count <= 136, bound == 251). */
+static void sample_fq_xof_sk_ct(
+    uint8_t *out,
+    size_t count,
+    const char *domain,
+    const uint8_t *in1, size_t len1
+) {
+    keccak_ctx ctx;
+    shake256_init(&ctx);
+    shake256_absorb(&ctx, (const uint8_t *)domain, strlen(domain));
+    if (len1) shake256_absorb(&ctx, in1, len1);
+    shake256_finalize(&ctx);
+
+    uint8_t block[KECCAK_RATE_256];
+    shake256_squeeze(block, sizeof(block), &ctx);
+    size_t produced = polaron_compact_lt251_136(out, count, block);
+
+    /* Probability of needing a 2nd Keccak block for count=56 is < 10^-60. */
+    uint8_t need_more = (uint8_t)(produced < count);
+    POLARON_CT_DECLASSIFY(&need_more, sizeof(need_more));
+    if (need_more) {
+        POLARON_CT_DECLASSIFY(&produced, sizeof(produced));
+        while (produced < count) {
+            shake256_squeeze(block, sizeof(block), &ctx);
+            for (size_t i = 0; i < sizeof(block) && produced < count; i++) {
+                uint8_t v = block[i];
+                POLARON_CT_DECLASSIFY(&v, 1);
+                if (v < (uint8_t)Q) {
+                    out[produced++] = block[i];
+                }
+            }
+        }
+    }
+    polaron_zeroize(block, sizeof(block));
+    polaron_zeroize(&ctx, sizeof(ctx));
+}
+
+/* Streaming SHAKE256 rejection sampler (for public challenge derivations CH1/DELTA). */
 static void sample_fq_xof(
     uint8_t *out,
     size_t count,
@@ -420,6 +458,7 @@ typedef struct {
     uint8_t  lc_tail[4][24];  /* bytes 48..71 */
     uint8_t  lv_tail[4][24];  /* bytes 48..71 */
     uint64_t st[25 * 4];    /* reusable 4-way Keccak scratch state (scrubbed once on sign exit) */
+    uint8_t  ct_in[KECCAK_RATE_256];
 } tree_batch_templates;
 
 static void init_batch_templates(tree_batch_templates *tpl, const uint8_t sig_salt[32]) {
@@ -698,6 +737,114 @@ static void expand_leaf_vec_x4(
     }
 }
 
+static void expand_leaf_vec_ct(
+    uint8_t out[VEC_LEN],
+    const uint8_t sig_salt[32],
+    uint8_t tree_id,
+    uint8_t leaf_0idx,
+    const uint8_t lseed[16]
+) {
+    uint8_t msg[72];
+    memset(msg, 0, sizeof(msg));
+    memcpy(msg, "POLARON128F-V1-LV", 17);
+    memcpy(msg + 17, sig_salt, 32);
+    msg[49] = tree_id;
+    msg[50] = leaf_0idx;
+    memcpy(msg + 51, lseed, 16);
+    msg[67] = 0x1FU;
+
+    uint64_t st[25];
+    memset(st, 0, sizeof(st));
+    for (size_t w = 0; w < 9; w++) {
+        st[w] = load64_le(msg + w * 8U);
+    }
+    st[16] = 0x8000000000000000ULL;
+    keccak_f1600(st);
+
+    uint8_t blk[KECCAK_RATE_256];
+    for (size_t w = 0; w < 17U; w++) {
+        store64_le(blk + w * 8U, st[w]);
+    }
+    size_t produced = polaron_compact_lt251_136(out, VEC_LEN, blk);
+
+    uint8_t need_more = (uint8_t)(produced < VEC_LEN);
+    POLARON_CT_DECLASSIFY(&need_more, sizeof(need_more));
+    if (need_more) {
+        /* Ultra-rare (< 10^-44) 2nd Keccak block fallback. */
+        POLARON_CT_DECLASSIFY(&produced, sizeof(produced));
+        while (produced < VEC_LEN) {
+            keccak_f1600(st);
+            for (size_t w = 0; w < 17U && produced < VEC_LEN; w++) {
+                uint64_t word = st[w];
+                for (size_t b = 0; b < 8U && produced < VEC_LEN; b++) {
+                    uint8_t v = (uint8_t)(word >> (b * 8U));
+                    POLARON_CT_DECLASSIFY(&v, 1);
+                    if (v < (uint8_t)Q) {
+                        out[produced++] = (uint8_t)(word >> (b * 8U));
+                    }
+                }
+            }
+        }
+    }
+    polaron_zeroize(msg, sizeof(msg));
+    polaron_zeroize(st, sizeof(st));
+    polaron_zeroize(blk, sizeof(blk));
+}
+
+static void expand_leaf_vec_x4_ct(
+    tree_batch_templates *tpl,
+    uint8_t outs[4][VEC_LEN],
+    const uint8_t tree_ids[4],
+    const uint8_t leaves[4],
+    const uint8_t *lseeds[4]
+) {
+    uint64_t *st = tpl->st;
+    load_prefix6_and_pad(st, tpl->lv_pre);
+
+    for (size_t k = 0; k < 4; k++) {
+        uint8_t *b = tpl->lv_tail[k];
+        b[1] = tree_ids[k];
+        b[2] = leaves[k];
+        memcpy(b + 3, lseeds[k], 16);
+        st[24 + k] = load64_le(b + 0);
+        st[28 + k] = load64_le(b + 8);
+        st[32 + k] = load64_le(b + 16);
+    }
+
+    keccak_f1600_x4(st);
+
+    for (size_t k = 0; k < 4; k++) {
+        for (size_t w = 0; w < 17U; w++) {
+            store64_le(tpl->ct_in + w * 8U, st[4U * w + k]);
+        }
+        size_t produced = polaron_compact_lt251_136(outs[k], VEC_LEN, tpl->ct_in);
+        uint8_t need_more = (uint8_t)(produced < VEC_LEN);
+        POLARON_CT_DECLASSIFY(&need_more, sizeof(need_more));
+        if (need_more) {
+            /* Ultra-rare (< 10^-44) 2nd Keccak block fallback. */
+            POLARON_CT_DECLASSIFY(&produced, sizeof(produced));
+            uint64_t lane_st[25];
+            for (size_t i = 0; i < 25; i++) {
+                lane_st[i] = st[4U * i + k];
+            }
+            while (produced < VEC_LEN) {
+                keccak_f1600(lane_st);
+                for (size_t w = 0; w < 17U && produced < VEC_LEN; w++) {
+                    uint64_t word = lane_st[w];
+                    for (size_t b = 0; b < 8U && produced < VEC_LEN; b++) {
+                        uint8_t v = (uint8_t)(word >> (b * 8U));
+                        POLARON_CT_DECLASSIFY(&v, 1);
+                        if (v < (uint8_t)Q) {
+                            outs[k][produced++] = (uint8_t)(word >> (b * 8U));
+                        }
+                    }
+                }
+            }
+            polaron_zeroize(lane_st, sizeof(lane_st));
+        }
+    }
+}
+
 static void derive_ch1(
     uint8_t H_prime[PAD_LEN][MAIN_LEN],
     uint8_t gamma_k[M_DIRS][TAU],
@@ -757,7 +904,9 @@ static void expand_sk_internal(
     shake256_squeeze(crystal_seed, 32, &ctx);
     polaron_zeroize(&ctx, sizeof(ctx));
 
-    sample_fq_xof(s, N_SITES, (uint8_t)Q, "POLARON128F-V1-SK", sk_seed, 32, NULL, 0, NULL, 0);
+    /* crystal_seed is public pk[0..31]; declassify before public crystal expansion. */
+    POLARON_CT_DECLASSIFY(crystal_seed, 32);
+    sample_fq_xof_sk_ct(s, N_SITES, "POLARON128F-V1-SK", sk_seed, 32);
     crystal_expand(crystal, crystal_seed);
     memcpy(pk, crystal_seed, 32);
     crystal_conductivity(pk + 32, crystal, s);
@@ -894,7 +1043,7 @@ int polaron128f_sign_hedged(
             leaf_commit_x4(&tpl, lc_outs, tids, larr, lseeds);
             sha3_256_x4_absorb(&tctx4, lc_outs[0], lc_outs[1], lc_outs[2], lc_outs[3], 32);
 
-            expand_leaf_vec_x4(&tpl, r_vecs, tids, larr, lseeds);
+            expand_leaf_vec_x4_ct(&tpl, r_vecs, tids, larr, lseeds);
             uint32_t neg_p = 251U - ((uint32_t)leaf + 1U);
             for (size_t k = 0; k < 4; k++) {
                 polaron_leaf_acc_sign(u_acc[k], v_acc[k], r_vecs[k], neg_p, VEC_LEN);
@@ -976,7 +1125,7 @@ int polaron128f_sign_hedged(
             leaf_commit_x4(&tpl, lc_outs, tids_16, larr, lseeds);
             sha3_256_absorb(&tctx, trees_lc[j][leaf], 4U * 32U);
 
-            expand_leaf_vec_x4(&tpl, r_vecs, tids_16, larr, lseeds);
+            expand_leaf_vec_x4_ct(&tpl, r_vecs, tids_16, larr, lseeds);
             for (size_t k = 0; k < 4; k++) {
                 uint32_t neg_p = 251U - ((uint32_t)larr[k] + 1U);
                 polaron_leaf_acc_sign(u_acc, v_acc, r_vecs[k], neg_p, VEC_LEN);
@@ -987,7 +1136,7 @@ int polaron128f_sign_hedged(
             leaf_commit(trees_lc[j][leaf], sig_salt, j, leaf, lseed);
             sha3_256_absorb(&tctx, trees_lc[j][leaf], 32);
 
-            expand_leaf_vec(r_vecs[0], sig_salt, j, leaf, lseed);
+            expand_leaf_vec_ct(r_vecs[0], sig_salt, j, leaf, lseed);
             uint32_t neg_p = 251U - ((uint32_t)leaf + 1U);
             polaron_leaf_acc_sign(u_acc, v_acc, r_vecs[0], neg_p, VEC_LEN);
         }
@@ -1022,7 +1171,10 @@ int polaron128f_sign_hedged(
     uint8_t h_com[32];
     sha3_256_final(h_com, &h_com_ctx);
 
-    /* Pass 2: Challenge 1 */
+    /* Pass 2: Public Challenge 1 derived solely from public (h_com, msg_hash, pk). */
+    POLARON_CT_DECLASSIFY(h_com, 32);
+    POLARON_CT_DECLASSIFY(msg_hash, 32);
+    POLARON_CT_DECLASSIFY(pk, POLARON128F_PK_BYTES);
     uint8_t H_prime[PAD_LEN][MAIN_LEN];
     uint8_t gamma_k[M_DIRS][TAU];
     derive_ch1(H_prime, gamma_k, h_com, msg_hash, pk);
@@ -1073,7 +1225,8 @@ int polaron128f_sign_hedged(
         sha3_256_final(h_eval, &ectx);
     }
 
-    /* Pass 4: Challenge 2 (Delta in {1..250}^17) */
+    /* Pass 4: Public Challenge 2 derived solely from public (h_eval, msg_hash, pk). */
+    POLARON_CT_DECLASSIFY(h_eval, 32);
     uint8_t delta_chal[TAU];
     derive_delta(delta_chal, h_eval, msg_hash, pk);
 

@@ -4,6 +4,8 @@
 
 #include "polaron_arith.h"
 #include "cpu_features.h"
+#include "polaron.h"
+#include <string.h>
 
 uint32_t polaron_dot_u8(const uint8_t *a, const uint8_t *b, size_t len) {
 #if !defined(POLARON_NO_SIMD) && (defined(__x86_64__) || defined(__amd64__)) && \
@@ -86,4 +88,54 @@ void polaron_leaf_acc_verify(
     for (size_t i = 0; i < len; i++) {
         q_acc[i] += coeff * (uint32_t)r_vec[i];
     }
+}
+
+size_t polaron_compact_lt251_136(uint8_t *out, size_t count, const uint8_t in[136]) {
+#if !defined(POLARON_NO_SIMD) && (defined(__x86_64__) || defined(__amd64__)) && \
+    (defined(__GNUC__) || defined(__clang__))
+    if (polaron_cpu_features() & POLARON_CPU_AVX2) {
+        return polaron_compact_lt251_136_avx2(out, count, in);
+    }
+#endif
+    uint8_t val_buf[2][208];
+    uint8_t ok_buf[2][208];
+    uint8_t sh_buf[2][208];
+    memset(val_buf, 0, sizeof(val_buf));
+    memset(ok_buf, 0, sizeof(ok_buf));
+    memset(sh_buf, 0, sizeof(sh_buf));
+
+    uint8_t rej = 0;
+    for (size_t i = 0; i < 136U; i++) {
+        uint8_t v = in[i];
+        uint8_t is_ok = (uint8_t)(((uint32_t)v - 251U) >> 31);
+        val_buf[0][i] = v;
+        ok_buf[0][i]  = (uint8_t)(0U - is_ok);
+        sh_buf[0][i]  = rej;
+        rej = (uint8_t)(rej + (1U - is_ok));
+    }
+
+    const unsigned int nstages = (count >= 73U) ? 6U : 7U;
+    unsigned int cur = 0;
+    for (unsigned int k = 0; k < nstages; k++) {
+        size_t step = (size_t)1U << k;
+        unsigned int nxt = cur ^ 1U;
+        const uint8_t *va = val_buf[cur], *oa = ok_buf[cur], *sa = sh_buf[cur];
+        uint8_t *vb = val_buf[nxt], *ob = ok_buf[nxt], *sb = sh_buf[nxt];
+        for (size_t j = 0; j < 136U; j++) {
+            uint8_t mv0 = (uint8_t)(0U - ((sa[j] >> k) & 1U));
+            uint8_t mv1 = (uint8_t)(0U - ((sa[j + step] >> k) & 1U));
+            uint8_t m_stay = (uint8_t)(oa[j] & (uint8_t)~mv0);
+            uint8_t m_arr  = (uint8_t)(oa[j + step] & mv1);
+            vb[j] = (uint8_t)((va[j] & m_stay) | (va[j + step] & m_arr));
+            sb[j] = (uint8_t)((sa[j] & m_stay) | (sa[j + step] & m_arr));
+            ob[j] = (uint8_t)(m_stay | m_arr);
+        }
+        cur = nxt;
+    }
+
+    memcpy(out, val_buf[cur], count);
+    polaron_zeroize(val_buf, sizeof(val_buf));
+    polaron_zeroize(ok_buf, sizeof(ok_buf));
+    polaron_zeroize(sh_buf, sizeof(sh_buf));
+    return (size_t)(136U - rej);
 }

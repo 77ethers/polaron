@@ -7,6 +7,8 @@
  */
 
 #include "polaron_arith.h"
+#include "polaron.h"
+#include <string.h>
 
 #if !defined(POLARON_NO_SIMD) && (defined(__x86_64__) || defined(__amd64__)) && \
     (defined(__GNUC__) || defined(__clang__))
@@ -138,6 +140,90 @@ void polaron_leaf_acc_verify_avx2(
     for (; i < len; i++) {
         q_acc[i] += coeff * (uint32_t)r_vec[i];
     }
+}
+
+size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t in[136]) {
+    uint8_t val_buf[2][224];
+    uint8_t ok_buf[2][224];
+    uint8_t sh_buf[2][224];
+
+    memcpy(val_buf[0], in, 136U);
+    memset(val_buf[0] + 136U, 0, 224U - 136U);
+    memset(val_buf[1] + 136U, 0, 224U - 136U);
+    memset(ok_buf[0] + 136U,  0, 224U - 136U);
+    memset(ok_buf[1] + 136U,  0, 224U - 136U);
+    memset(sh_buf[0] + 136U,  0, 224U - 136U);
+    memset(sh_buf[1] + 136U,  0, 224U - 136U);
+
+    /* Vectorized 16-byte prefix sum of rejected (>= 251) bytes across 136 bytes. */
+    const __m128i v250 = _mm_set1_epi8((char)250);
+    const __m128i v1   = _mm_set1_epi8(1);
+    const __m128i lo8  = _mm_set_epi32(0, 0, -1, -1);
+    uint8_t carry = 0;
+
+    for (size_t c = 0; c < 9U; c++) {
+        __m128i v  = _mm_loadu_si128((const __m128i *)(val_buf[0] + c * 16U));
+        __m128i ok = _mm_cmpeq_epi8(_mm_max_epu8(v, v250), v250);
+        if (c == 8U) {
+            ok = _mm_and_si128(ok, lo8);
+        }
+        __m128i bad = _mm_add_epi8(ok, v1); /* 0 if valid, 1 if rejected */
+        __m128i p = bad;
+        p = _mm_add_epi8(p, _mm_slli_si128(p, 1));
+        p = _mm_add_epi8(p, _mm_slli_si128(p, 2));
+        p = _mm_add_epi8(p, _mm_slli_si128(p, 4));
+        p = _mm_add_epi8(p, _mm_slli_si128(p, 8));
+        __m128i ex = _mm_slli_si128(p, 1);
+        __m128i sh = _mm_add_epi8(ex, _mm_set1_epi8((char)carry));
+        _mm_storeu_si128((__m128i *)(ok_buf[0] + c * 16U), ok);
+        _mm_storeu_si128((__m128i *)(sh_buf[0] + c * 16U), sh);
+        if (c < 8U) {
+            carry = (uint8_t)(carry + (uint8_t)_mm_extract_epi8(p, 15));
+        } else {
+            carry = (uint8_t)(carry + (uint8_t)_mm_extract_epi8(p, 7));
+        }
+    }
+
+    const unsigned int nstages = (count >= 73U) ? 6U : 7U;
+    unsigned int cur = 0;
+    for (unsigned int k = 0; k < nstages; k++) {
+        size_t step = (size_t)1U << k;
+        unsigned int nxt = cur ^ 1U;
+        const uint8_t *va = val_buf[cur], *oa = ok_buf[cur], *sa = sh_buf[cur];
+        uint8_t *vb = val_buf[nxt], *ob = ok_buf[nxt], *sb = sh_buf[nxt];
+        __m256i vbit = _mm256_set1_epi8((char)(1U << k));
+
+        for (size_t j = 0; j < 160U; j += 32U) {
+            __m256i v0 = _mm256_loadu_si256((const __m256i *)(va + j));
+            __m256i v1v = _mm256_loadu_si256((const __m256i *)(va + j + step));
+            __m256i s0 = _mm256_loadu_si256((const __m256i *)(sa + j));
+            __m256i s1 = _mm256_loadu_si256((const __m256i *)(sa + j + step));
+            __m256i o0 = _mm256_loadu_si256((const __m256i *)(oa + j));
+            __m256i o1 = _mm256_loadu_si256((const __m256i *)(oa + j + step));
+
+            __m256i mv0 = _mm256_cmpeq_epi8(_mm256_and_si256(s0, vbit), vbit);
+            __m256i mv1 = _mm256_cmpeq_epi8(_mm256_and_si256(s1, vbit), vbit);
+            __m256i m_stay = _mm256_andnot_si256(mv0, o0);
+            __m256i m_arr  = _mm256_and_si256(o1, mv1);
+
+            _mm256_storeu_si256(
+                (__m256i *)(vb + j),
+                _mm256_or_si256(_mm256_and_si256(v0, m_stay), _mm256_and_si256(v1v, m_arr))
+            );
+            _mm256_storeu_si256(
+                (__m256i *)(sb + j),
+                _mm256_or_si256(_mm256_and_si256(s0, m_stay), _mm256_and_si256(s1, m_arr))
+            );
+            _mm256_storeu_si256((__m256i *)(ob + j), _mm256_or_si256(m_stay, m_arr));
+        }
+        cur = nxt;
+    }
+
+    memcpy(out, val_buf[cur], count);
+    polaron_zeroize(val_buf, sizeof(val_buf));
+    polaron_zeroize(ok_buf, sizeof(ok_buf));
+    polaron_zeroize(sh_buf, sizeof(sh_buf));
+    return (size_t)(136U - carry);
 }
 
 #else

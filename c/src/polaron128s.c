@@ -21,6 +21,7 @@
 #include "keccak_x4.h"
 #include "aes128.h"
 #include "gf2_136.h"
+#include "ct_verify.h"
 #include <string.h>
 
 #define S_N_SITES   256U
@@ -91,7 +92,7 @@ static int ct_memcmp(const uint8_t *a, const uint8_t *b, size_t len) {
 
 static inline uint64_t get_bit_mask(const uint8_t *buf, size_t bit_idx) {
     uint64_t bit = ((uint64_t)buf[bit_idx >> 3] >> (bit_idx & 7U)) & 1ULL;
-    return -bit;
+    return polaron_ct_barrier_u64(0ULL - bit);
 }
 
 static inline void unpack_vec67(uint64_t out[S_VEC_WORDS], const uint8_t in[S_VEC_BYTES]) {
@@ -737,6 +738,8 @@ int polaron128s_sign_hedged(
     uint64_t t8[32][256][4];
     build_gamma_t8(t8, gamma_k);
 
+    /* crystal_seed is public pk[0..31]; declassify before streaming public H/J into public t8. */
+    POLARON_CT_DECLASSIFY(crystal_seed, 32);
     aes128_ctx aes_h, aes_j;
     expand_crystal_ciphers(&aes_h, &aes_j, crystal_seed);
 
@@ -793,9 +796,10 @@ int polaron128s_sign_hedged(
         sha3_256_final(h_eval, &ectx);
     }
 
-    /* Pass 4: Challenge 2 (136-bit Delta) */
+    /* Pass 4: Challenge 2 (136-bit public Delta derived from public h_eval, msg_hash, pk) */
     uint8_t delta_bytes[S_EXT_BYTES];
     derive_delta_128s(delta_bytes, h_eval, msg_hash, pk);
+    POLARON_CT_DECLASSIFY(delta_bytes, sizeof(delta_bytes));
 
     /* Pass 5: Serialize fixed 3,955-byte signature */
     size_t off = 0;

@@ -16,6 +16,7 @@
 #include "ed25519.h"
 #include "sha512.h"
 #include "polaron.h"
+#include "ct_verify.h"
 #include <string.h>
 
 typedef int32_t fe[10];
@@ -48,7 +49,7 @@ static inline uint32_t load24_le(const uint8_t *p) {
 static inline int32_t ct_eq_mask32(uint32_t a, uint32_t b) {
     uint32_t x = a ^ b;
     uint32_t nz = (x | (uint32_t)(0U - x)) >> 31; /* 1 if a != b, 0 if a == b */
-    return (int32_t)(nz - 1U);                    /* 0 if a != b, -1 if a == b */
+    return (int32_t)polaron_ct_barrier_u32(nz - 1U); /* 0 if a != b, -1 if a == b */
 }
 
 static const fe FE_ZERO = { 0 };
@@ -289,7 +290,7 @@ static void fe_tobytes(uint8_t s[32], const fe h) {
         m[i] = diff & mask;
     }
     /* Select m if borrow == 0 (value >= p), else keep t. */
-    int64_t use_m = borrow - 1LL; /* -1 if borrow == 0, 0 if borrow == 1 */
+    int64_t use_m = (int64_t)polaron_ct_barrier_u64((uint64_t)(borrow - 1LL));
     uint32_t u[10];
     for (int i = 0; i < 10; i++) {
         u[i] = (uint32_t)(t[i] ^ (use_m & (t[i] ^ m[i])));
