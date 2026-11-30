@@ -1,0 +1,44 @@
+{
+  "name": "@polaron-pqc/wasm",
+  "version": "0.2.0",
+  "description": "Zero-dependency freestanding WebAssembly bindings for Polaron post-quantum signatures (Polaron-128f, Polaron-128s, Ed25519+Polaron hybrids)",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/77ethers/polaron.git",
+    "directory": "bindings/wasm"
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "files": [
+    "dist/polaron.wasm",
+    "src/index.mjs",
+    "src/index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "make all",
+    "test": "make test",
+    "clean": "make clean"
+  },
+  "keywords": [
+    "post-quantum",
+    "pqc",
+    "cryptography",
+    "signatures",
+    "wasm",
+    "webassembly",
+    "polaron",
+    "ed25519"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,5 +1,5 @@
 CC      ?= gcc
-CFLAGS  ?= -std=c99 -O3 -Wall -Wextra -Werror -Wpedantic -Iinclude -Isrc
+CFLAGS  ?= -std=c99 -O3 -fPIC -Wall -Wextra -Werror -Wpedantic -Iinclude -Isrc
 AR      ?= ar
 SIMD    ?= auto
 

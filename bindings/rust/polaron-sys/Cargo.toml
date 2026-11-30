@@ -1,0 +1,13 @@
+[package]
+name = "polaron-sys"
+description = "Low-level no_std FFI bindings to the constant-time C99 libpolaron post-quantum signature core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+links = "polaron"
+
+[dependencies]
