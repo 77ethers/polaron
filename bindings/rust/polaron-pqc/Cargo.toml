@@ -1,0 +1,20 @@
+[package]
+name = "polaron-pqc"
+description = "Constant-time no_std Rust bindings for Polaron post-quantum signatures (Polaron-128f, Polaron-128s, and Ed25519+Polaron hybrids)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["std"]
+std = ["signature?/std"]
+signature = ["dep:signature"]
+rand_core = ["signature", "signature?/rand_core"]
+
+[dependencies]
+polaron-sys = { path = "../polaron-sys", version = "0.2.0" }
+signature = { version = "2.2", default-features = false, optional = true }

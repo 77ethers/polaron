@@ -1,0 +1,12 @@
+[workspace]
+members = ["polaron-sys", "polaron-pqc"]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.81"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/77ethers/polaron"
+keywords = ["post-quantum", "cryptography", "signatures", "no-std", "pqc"]
+categories = ["cryptography", "no-std"]
