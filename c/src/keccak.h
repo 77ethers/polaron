@@ -17,6 +17,8 @@ typedef struct {
     size_t rate;
 } keccak_ctx;
 
+void keccak_f1600(uint64_t st[25]);
+
 void sha3_256_init(keccak_ctx *ctx);
 void sha3_256_absorb(keccak_ctx *ctx, const uint8_t *in, size_t len);
 void sha3_256_final(uint8_t out[32], keccak_ctx *ctx);
