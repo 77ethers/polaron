@@ -14,10 +14,14 @@ This folder preserves the experimental progression that led to the frozen `Polar
 | `ccat_kem.py` | Companion Anisotropic Crystal-Phonon Key Encapsulation Mechanism (LWE + Metal–Insulator threshold decoding + Fujisaki–Okamoto IND-CCA2) |
 | `experiments.py` | Runs all physics, avalanche (`~50%`), linear Gaussian elimination failure, modular local-search failure, and KEM noise-margin checks |
 | `benchmark_v2.py` | Head-to-head NIST Level-1 comparison (`v1` vs `VOLE F_251^17` vs `Binary Pauli F_2`) + active cheating-prover forgery tests |
+| `security_estimator.py` | Reproducible algebraic & VOLEitH security estimator (Hybrid F4/F5, Block-Wiedemann XL, Crossbred, BooleanSolve, Dinur, Grover hybrids) for NIST L1/L3/L5 |
+| `quasicrystal.py` | Empirical spectral (DFT PAPR), bilinear MinRank, and exact degree-3 Macaulay rank audit of Fibonacci/Ammann–Beenker quasicrystal coupling tensors |
 
 ## Run Locally
 
 ```bash
 python3 research/experiments.py
 python3 research/benchmark_v2.py
+python3 research/security_estimator.py --verify
+python3 research/quasicrystal.py --verify
 ```

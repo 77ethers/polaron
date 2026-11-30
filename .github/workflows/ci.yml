@@ -153,3 +153,25 @@ jobs:
 
       - name: Build and verify loadable OpenSSL 3.0 provider (polaron_provider.so)
         run: make -C bindings/openssl3 test
+
+  phase4-cryptanalysis-research:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify reproducible algebraic & VOLEitH security estimator (NIST L1/L3/L5)
+        run: python3 research/security_estimator.py --verify
+
+      - name: Verify aperiodic quasicrystal spectral, MinRank, and Macaulay rank audit
+        run: python3 research/quasicrystal.py --verify
+
+      - name: Verify public cryptanalysis challenges reproducibility & Tier-0 baseline solvers
+        run: |
+          python3 challenges/generate_challenges.py --check
+          python3 challenges/baseline_solvers.py

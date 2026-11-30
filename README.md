@@ -2,7 +2,7 @@
 
 **Non-lattice, trapdoor-free post-quantum signatures inspired by anisotropic electron-polaron transport in defect-doped crystals.**
 
-> **Status:** `v0.2-experimental` — **Phases 1–3 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**, a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**, and full **Phase 3 Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, and **OpenSSL 3.0 provider**). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
+> **Status:** `v0.2-experimental` — **Phases 1–4 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**; a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**; full **Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, **OpenSSL 3.0 provider**); and **Phase 4 Cryptanalysis & Research** (**reproducible security estimator**, **draft ePrint QROM paper**, **19 public `/challenges/`**, and **quasicrystal tensor audit**). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
 
 ---
 
@@ -97,8 +97,19 @@ python3 bindings/pqclean/export_pqclean.py --verify
 make -C bindings/openssl3 test
 ```
 
-### Run Research Simulations & Red-Team Attack Demos
+### Run Research, Security Estimator, Quasicrystal Audit & Cryptanalysis Challenges (Phase 4)
 ```bash
+# Reproducible NIST Category 1 / 3 / 5 algebraic & VOLEitH security estimator
+python3 research/security_estimator.py --verify
+
+# Empirical spectral, MinRank & exact degree-3 Macaulay quasicrystal audit
+python3 research/quasicrystal.py --verify
+
+# Public cryptanalysis challenge suite & Tier-0 baseline MQ solvers
+python3 challenges/generate_challenges.py --check
+python3 challenges/baseline_solvers.py
+
+# Legacy physics red-team & VOLEitH prototype benchmarks
 python3 research/experiments.py
 python3 research/benchmark_v2.py
 ```
@@ -109,13 +120,23 @@ python3 research/benchmark_v2.py
 
 ```text
 polaron/
-├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3
+├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3, Phase 4
 ├── README.md
 ├── SPEC.md                        # Byte-exact normative specification (v0.2: 128f, 128s, hybrids)
 ├── SECURITY.md                    # Threat model, side-channel guarantees, hybrid guidance
 ├── LICENSE-MIT / LICENSE-APACHE   # Dual open-source license
 ├── docs/
 │   └── EXPLAINER_VIDEO_SCRIPT.md  # Full 22-minute fundamentals-to-silicon explainer script
+├── paper/                         # Draft ePrint technical manuscript & formal ROM/QROM/Hybrid proofs
+│   ├── polaron_eprint.tex         # Publication-ready LaTeX ePrint manuscript
+│   ├── POLARON_PAPER.md           # GitHub-renderable companion manuscript
+│   └── references.bib             # BibTeX bibliography
+├── challenges/                    # Public scaled-down MQ & quasicrystal cryptanalysis challenge suite
+│   ├── README.md                  # Rules, 19-challenge table across 3 tracks, quickstart
+│   ├── challenges.json            # Deterministic challenge fixtures (F_251, Pauli F_2, lifted quasicrystal)
+│   ├── generate_challenges.py     # Reproducible challenge generator (--check verified in CI)
+│   ├── verify_solution.py         # Standalone witness verifier checking G(s) == v
+│   └── baseline_solvers.py        # Gray-code F_2 & Hybrid Deg-3 Macaulay XL F_251 reference solvers
 ├── c/                             # Zero-dependency constant-time C99 core (libpolaron)
 │   ├── Makefile / CMakeLists.txt  # Per-TU SIMD, portable, CTest, pkg-config (polaron.pc.in), ctgrind, dudect
 │   ├── include/polaron.h          # Public 3-function C ABI (128f, 128s, Ed25519+Polaron hybrids)
@@ -146,7 +167,7 @@ polaron/
 │   ├── generate_kats.py           # Deterministic Polaron-128f KAT generator
 │   ├── generate_kats_128s.py      # Deterministic Polaron-128s KAT generator
 │   └── generate_kats_hybrid.py    # Deterministic Hybrid Composite KAT generator
-├── research/                      # 3D crystal toy, continuous/linear attack demos, KEM & Pauli F_2
+├── research/                      # Security estimator, quasicrystal audit, physics/red-team prototypes
 └── test_vectors/
     ├── polaron128f_kat.json       # Verified deterministic Polaron-128f JSON KATs
     ├── polaron128s_kat.json       # Verified deterministic Polaron-128s JSON KATs
@@ -169,7 +190,11 @@ polaron/
   - [x] **WebAssembly Package (`bindings/wasm/`):** Zero-Emscripten / zero-libc freestanding 133 KB `polaron.wasm` + isomorphic Node.js/Browser ESM & TypeScript package (`@polaron-pqc/wasm`) with auto-zeroizing linear-memory scratch arena.
   - [x] **Go `crypto.Signer` (`bindings/go/`):** Zero-dependency Go package implementing `crypto.Signer`, `PublicKey.Equal`, constant-time key comparison, and `Zeroize()`, verified with `go test -race`.
   - [x] **C Packaging, PQClean & OpenSSL 3.0 Provider (`c/CMakeLists.txt`, `bindings/pqclean/`, `bindings/openssl3/`):** CMake static/shared + `pkg-config` (`polaron.pc`) + CTest, self-contained PQClean clean-directory exporter/verifier, and loadable `polaron_provider.so` verified via `openssl list` & `EVP_PKEY` KAT tests.
-- [ ] **Phase 4 (Public Cryptanalysis & Quasicrystal Research):** Reproducible algebraic security estimator (`Hybrid F4/XL/Crossbred`), ePrint QROM paper, and `/challenges/` scaled-down crystal puzzles + aperiodic quasicrystal tensor research track.
+- [x] **Phase 4 (Public Cryptanalysis & Quasicrystal Research — Complete):**
+  - [x] **Reproducible Security Estimator (`research/security_estimator.py`):** Exact Hilbert series, Hybrid F4/F5, Block-Wiedemann XL, Joux–Vitse Crossbred, Dinur, BooleanSolve, quantum Grover hybrids, and VOLEitH soundness across NIST Categories 1, 3, and 5.
+  - [x] **Draft ePrint Paper & Formal QROM Proofs (`paper/polaron_eprint.tex`, `paper/POLARON_PAPER.md`, `paper/references.bib`):** Complete technical manuscript with formal VOLEitH soundness, QROM EUF-CMA reduction, and Non-Separable Hybrid Combiner theorems.
+  - [x] **Public Cryptanalysis Challenge Suite (`challenges/`):** 19 scaled MQ instances across unstructured $\mathbb{F}_{251}$, Pauli $\mathbb{F}_2$, and lifted quasicrystal tracks with standalone verifier and Tier-0 reference solvers (Gray-code $\mathbb{F}_2$ & Hybrid Deg-3 Macaulay XL over $\mathbb{F}_{251}$).
+  - [x] **Aperiodic Quasicrystal Tensor Research (`research/quasicrystal.py`):** Empirical spectral (DFT PAPR), bilinear MinRank, and exact degree-3 Macaulay rank audit exposing periodic syzygy drops & raw linear quasicrystal MinRank collapse while establishing nonlinearly lifted Fibonacci quasicrystals as an open cryptanalysis target.
 
 ---
 
