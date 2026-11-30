@@ -1,8 +1,10 @@
-# C build artifacts
+# C / CMake / OpenSSL 3 build artifacts
 *.o
 *.a
 *.so
+*.so.*
 *.dylib
+c/build/
 c/tests/test_polaron
 c/tests/test_polaron128s
 c/tests/test_hybrid
@@ -10,6 +12,15 @@ c/tests/test_simd
 c/tests/test_dudect
 c/tests/test_ctgrind
 c/ctgrind_build/
+bindings/openssl3/test_evp
+
+# Rust
+bindings/rust/target/
+bindings/rust/Cargo.lock
+
+# WebAssembly
+bindings/wasm/dist/
+bindings/wasm/build/
 
 # Python
 __pycache__/

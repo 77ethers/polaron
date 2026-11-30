@@ -2,7 +2,7 @@ name: Polaron CI
 
 on:
   push:
-    branches: [ main, phase2 ]
+    branches: [ main, "phase*" ]
   pull_request:
     branches: [ main ]
 
@@ -63,3 +63,93 @@ jobs:
         run: |
           make -C c clean
           make -C c CC=${{ matrix.cc }} DUDECT_FLAGS="--quick" test-dudect
+
+  bindings-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test Rust no_std, RustCrypto signature traits, and portable fallback
+        working-directory: bindings/rust
+        run: |
+          rustc --version
+          RUSTFLAGS="-D warnings" cargo check --no-default-features
+          RUSTFLAGS="-D warnings" cargo check --no-default-features --features "signature,rand_core"
+          RUSTFLAGS="-D warnings" cargo test --all-features
+          POLARON_NO_SIMD=1 cargo test --all-features
+
+  bindings-python:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build polaron-pqc native wheel and run KAT & GIL concurrency tests
+        working-directory: bindings/python
+        run: |
+          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip wheel --no-build-isolation --no-deps -w dist .
+          python3 -m pip install --no-build-isolation --no-deps dist/*.whl
+          python3 -m unittest discover -s tests -v
+
+  bindings-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install clang & lld (wasm-ld)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Build freestanding polaron.wasm and run Node.js KAT tests
+        run: make -C bindings/wasm test
+
+  bindings-go:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Build libpolaron and test Go crypto.Signer bindings (-race)
+        run: make -C bindings/go test
+
+  bindings-c-packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install CMake & OpenSSL 3 development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake libssl-dev
+
+      - name: Verify CMake static/shared build, pkg-config, and CTest
+        run: |
+          cmake -S c -B c/build
+          cmake --build c/build -j
+          ctest --test-dir c/build --output-on-failure
+
+      - name: Verify self-contained PQClean clean exports (128f & 128s)
+        run: python3 bindings/pqclean/export_pqclean.py --verify
+
+      - name: Build and verify loadable OpenSSL 3.0 provider (polaron_provider.so)
+        run: make -C bindings/openssl3 test

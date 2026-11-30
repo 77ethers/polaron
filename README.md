@@ -2,7 +2,7 @@
 
 **Non-lattice, trapdoor-free post-quantum signatures inspired by anisotropic electron-polaron transport in defect-doped crystals.**
 
-> **Status:** `v0.2-experimental` — **Phase 1 & Phase 2 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**, with zero-dependency Python references, deterministic JSON KATs, a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** verified bit-for-bit against Python, and automated **Valgrind `ctgrind` taint + `dudect` timing side-channel CI**. See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
+> **Status:** `v0.2-experimental` — **Phases 1–3 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**, a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**, and full **Phase 3 Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, and **OpenSSL 3.0 provider**). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
 
 ---
 
@@ -77,6 +77,26 @@ polaron128s_sign_hedged(sig_s, msg, msg_len, sk_s, csprng_opt_rand_32b);
 int ok_s = polaron128s_verify(sig_s, msg, msg_len, pk_s); /* 0 = VALID */
 ```
 
+### Ecosystem Bindings (Phase 3 — All Verified Against Normative JSON KATs)
+```bash
+# Rust #![no_std] crate + RustCrypto `signature` traits
+(cd bindings/rust && cargo check --no-default-features && cargo test --all-features)
+
+# Native Python wheel (CPython C-API with GIL release & runtime SIMD)
+(cd bindings/python && pip install . && python3 -m unittest discover -s tests -v)
+
+# Freestanding WebAssembly (@polaron-pqc/wasm — 133 KB zero-libc .wasm, Node.js & Browsers)
+make -C bindings/wasm test
+
+# Go crypto.Signer package (zero external Go deps, -race tested)
+make -C bindings/go test
+
+# CMake + pkg-config + PQClean clean export + Loadable OpenSSL 3.0 Provider
+cmake -S c -B c/build && cmake --build c/build -j && ctest --test-dir c/build --output-on-failure
+python3 bindings/pqclean/export_pqclean.py --verify
+make -C bindings/openssl3 test
+```
+
 ### Run Research Simulations & Red-Team Attack Demos
 ```bash
 python3 research/experiments.py
@@ -89,7 +109,7 @@ python3 research/benchmark_v2.py
 
 ```text
 polaron/
-├── .github/workflows/ci.yml       # CI: gcc/clang × SIMD/portable, KATs, ctgrind, dudect, red-team
+├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3
 ├── README.md
 ├── SPEC.md                        # Byte-exact normative specification (v0.2: 128f, 128s, hybrids)
 ├── SECURITY.md                    # Threat model, side-channel guarantees, hybrid guidance
@@ -97,7 +117,7 @@ polaron/
 ├── docs/
 │   └── EXPLAINER_VIDEO_SCRIPT.md  # Full 22-minute fundamentals-to-silicon explainer script
 ├── c/                             # Zero-dependency constant-time C99 core (libpolaron)
-│   ├── Makefile                   # Per-TU SIMD, portable, test-ctgrind & test-dudect targets
+│   ├── Makefile / CMakeLists.txt  # Per-TU SIMD, portable, CTest, pkg-config (polaron.pc.in), ctgrind, dudect
 │   ├── include/polaron.h          # Public 3-function C ABI (128f, 128s, Ed25519+Polaron hybrids)
 │   ├── src/ct_verify.h            # Zero-cost CT compiler barriers & optional ctgrind annotations
 │   ├── src/cpu_features.{h,c}     # Runtime CPUID feature detection (AVX2/AES-NI/PCLMULQDQ)
@@ -111,13 +131,14 @@ polaron/
 │   ├── src/polaron128f.c          # Polaron-128f: Barrett + F_{251^17} + oblivious CT VOLEitH
 │   ├── src/polaron128s.c          # Polaron-128s: Pauli F_2 + AES-128 MMO + GF(2^136) (+ AVX2)
 │   ├── src/polaron_hybrid.c       # Ed25519 + Polaron-128f / Polaron-128s composite wrappers
-│   └── tests/
-│       ├── test_polaron.c         # Polaron-128f cross-language KAT verifier & benchmark
-│       ├── test_polaron128s.c     # Polaron-128s cross-language KAT verifier & benchmark
-│       ├── test_hybrid.c          # SHA-512, RFC 8032 Ed25519, hybrid KATs & stripping checks
-│       ├── test_simd.c            # SIMD vs portable primitive cross-checks & microbenchmarks
-│       ├── test_ctgrind.c         # Valgrind ctgrind constant-time taint suite (SIMD + portable)
-│       └── test_dudect.c          # Welch's t-test statistical timing side-channel suite
+│   └── tests/                     # KAT, SIMD cross-checks, Valgrind ctgrind, and dudect suites
+├── bindings/                      # Phase 3 Ecosystem Bindings (wrapping libpolaron C99 core)
+│   ├── rust/                      # #![no_std] polaron-sys + polaron-pqc (Drop zeroize + RustCrypto signature)
+│   ├── python/                    # Native CPython C-API wheel (polaron-pqc, GIL release, PEP 561)
+│   ├── wasm/                      # Zero-libc freestanding wasm32 module + ESM/TS package (@polaron-pqc/wasm)
+│   ├── go/                        # Idiomatic Go crypto.Signer package (cgo, zero external Go deps)
+│   ├── pqclean/                   # Self-contained PQClean clean-directory exporter & KAT verifier
+│   └── openssl3/                  # Dynamically loadable OpenSSL 3.0 provider (polaron_provider.so)
 ├── reference_py/
 │   ├── polaron_128f.py            # Clean readable Polaron-128f Python reference
 │   ├── polaron_128s.py            # Clean readable Polaron-128s Python reference
@@ -140,9 +161,14 @@ polaron/
 - [x] **Phase 2 (Performance & Security Hardening — Complete):**
   - [x] **Milestone 1 (SIMD Acceleration):** Fast unrolled scalar Keccak + runtime-dispatched **AVX2 4-way Keccak & $\mathbb{F}_{251}$ crystal kernels** (`100% v0.1` KAT-compatible), plus constant-time **AES-NI / bitsliced AES-128** and **PCLMULQDQ / portable $\text{GF}(2^{136})$** primitives.
   - [x] **Milestone 2 (`Polaron-128s`):** $\mathbb{F}_2$ Pauli crystal over $\text{GF}(2^{136})$ with fixed-key AES-128 MMO GGM PRG & streaming AES-CTR crystal (**64 B PK**, **3,955 B sig**, **134.4-bit soundness**, **0.49 ms KeyGen / 3.13–3.83 ms Sign / 2.44–3.18 ms Verify**), Python reference, JSON KATs, and bit-for-bit C99 verification.
-  - [x] **Milestone 3 (Hybrid Wrapper):** Built-in zero-dependency constant-time RFC 8032 **Ed25519 + Polaron-128f / Polaron-128s** non-separable PK-bound composite wrappers (**96–120 B PK**, **4,019–4,427 B sig**, **0.72–0.74 ms KeyGen / 4.52–6.06 ms Sign / 3.03–5.31 ms Verify**), normative `SPEC.md` §5, Python reference, JSON KATs, and RFC 8032 / stripping verification.
+  - [x] **Milestone 3 (Hybrid Wrapper):** Built-in zero-dependency constant-time RFC 8032 **Ed25519 + Polaron-128f / Polaron-128s** non-separable PK-bound composite wrappers (**96–120 B PK**, **4,019–4,427 B sig**, **0.76–0.79 ms KeyGen / 5.33–6.20 ms Sign / 3.00–5.07 ms Verify**), normative `SPEC.md` §5, Python reference, JSON KATs, and RFC 8032 / stripping verification.
   - [x] **Milestone 4 (Side-Channel CI):** Zero-cost `-O3` compiler barriers (`ct_verify.h`), AVX2/portable oblivious left-packing compaction (`polaron_compact_lt251_136`), automated **Valgrind `ctgrind` (`0 errors / 0 contexts`)**, and **Welch's t-test (`dudect`)** statistical timing CI across both `gcc` and `clang`.
-- [ ] **Phase 3 (Ecosystem Bindings):** Rust `no_std` crate (`signature` traits), Python wheel (`pip install polaron-pqc`), WebAssembly npm package, Go `crypto.Signer`, and PQClean/OpenSSL-3 provider.
+- [x] **Phase 3 (Ecosystem Bindings — Complete):**
+  - [x] **Rust `#![no_std]` Workspace (`bindings/rust/`):** Zero-dependency `polaron-sys` + `#![no_std]` `polaron-pqc` with automatic `Drop` zeroization and optional RustCrypto `signature` + `rand_core` (`Signer`, `RandomizedSigner`, `Verifier`, `Keypair`, `SignatureEncoding`) traits.
+  - [x] **Python Native Wheel (`bindings/python/`):** PEP 517 `polaron-pqc` CPython C-API extension with per-TU x86_64 SIMD, GIL release (`Py_BEGIN_ALLOW_THREADS`), PEP 561 typing, and OS CSPRNG hedged defaults.
+  - [x] **WebAssembly Package (`bindings/wasm/`):** Zero-Emscripten / zero-libc freestanding 133 KB `polaron.wasm` + isomorphic Node.js/Browser ESM & TypeScript package (`@polaron-pqc/wasm`) with auto-zeroizing linear-memory scratch arena.
+  - [x] **Go `crypto.Signer` (`bindings/go/`):** Zero-dependency Go package implementing `crypto.Signer`, `PublicKey.Equal`, constant-time key comparison, and `Zeroize()`, verified with `go test -race`.
+  - [x] **C Packaging, PQClean & OpenSSL 3.0 Provider (`c/CMakeLists.txt`, `bindings/pqclean/`, `bindings/openssl3/`):** CMake static/shared + `pkg-config` (`polaron.pc`) + CTest, self-contained PQClean clean-directory exporter/verifier, and loadable `polaron_provider.so` verified via `openssl list` & `EVP_PKEY` KAT tests.
 - [ ] **Phase 4 (Public Cryptanalysis & Quasicrystal Research):** Reproducible algebraic security estimator (`Hybrid F4/XL/Crossbred`), ePrint QROM paper, and `/challenges/` scaled-down crystal puzzles + aperiodic quasicrystal tensor research track.
 
 ---
