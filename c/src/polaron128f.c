@@ -168,20 +168,39 @@ static void sample_fq_xof(
     shake256_finalize(&ctx);
 
     uint8_t block[KECCAK_RATE_256];
+    uint8_t compacted[KECCAK_RATE_256];
     size_t produced = 0;
-    while (produced < count) {
-        shake256_squeeze(block, sizeof(block), &ctx);
-        for (size_t i = 0; i < sizeof(block) && produced < count; i++) {
-            if (block[i] < bound) {
-                out[produced++] = block[i];
+    if (bound == 251U) {
+        while (produced < count) {
+            shake256_squeeze(block, sizeof(block), &ctx);
+            size_t valid = polaron_compact_lt251_136(compacted, sizeof(compacted), block);
+            if (valid >= 73U) {
+                size_t take = count - produced;
+                if (valid < take) take = valid;
+                memcpy(out + produced, compacted, take);
+                produced += take;
+            } else {
+                for (size_t i = 0; i < sizeof(block) && produced < count; i++) {
+                    if (block[i] < 251U) out[produced++] = block[i];
+                }
+            }
+        }
+    } else {
+        while (produced < count) {
+            shake256_squeeze(block, sizeof(block), &ctx);
+            for (size_t i = 0; i < sizeof(block) && produced < count; i++) {
+                if (block[i] < bound) {
+                    out[produced++] = block[i];
+                }
             }
         }
     }
     polaron_zeroize(block, sizeof(block));
+    polaron_zeroize(compacted, sizeof(compacted));
     polaron_zeroize(&ctx, sizeof(ctx));
 }
 
-/* Fast rejection sampler for PUBLIC XOF streams (crystal H/J, CH1, DELTA). */
+/* Fast branchless rejection sampler for PUBLIC XOF streams (crystal H/J). */
 static void sample_fq_xof_public(
     uint8_t *out,
     size_t count,
@@ -199,24 +218,23 @@ static void sample_fq_xof_public(
     if (len3) shake256_absorb(&ctx, in3, len3);
     shake256_finalize(&ctx);
 
+    uint8_t block[KECCAK_RATE_256];
+    uint8_t compacted[KECCAK_RATE_256];
     size_t produced = 0;
     if (bound == 251U) {
         while (produced < count) {
-            for (size_t w = 0; w < 17U && produced < count; w++) {
-                uint64_t word = ctx.s[w];
-                uint64_t has_ge_251 =
-                    (((word & 0x7F7F7F7F7F7F7F7FULL) + 0x0505050505050505ULL) & word) &
-                    0x8080808080808080ULL;
-                if (has_ge_251 == 0 && produced + 8U <= count) {
-                    store64_le(out + produced, word);
-                    produced += 8U;
-                } else {
-                    for (size_t b = 0; b < 8U && produced < count; b++) {
-                        uint8_t v = (uint8_t)(word >> (b * 8U));
-                        if (v < 251U) {
-                            out[produced++] = v;
-                        }
-                    }
+            for (size_t w = 0; w < 17U; w++) {
+                store64_le(block + w * 8U, ctx.s[w]);
+            }
+            size_t valid = polaron_compact_lt251_136(compacted, sizeof(compacted), block);
+            if (valid >= 73U) {
+                size_t take = count - produced;
+                if (valid < take) take = valid;
+                memcpy(out + produced, compacted, take);
+                produced += take;
+            } else {
+                for (size_t i = 0; i < sizeof(block) && produced < count; i++) {
+                    if (block[i] < 251U) out[produced++] = block[i];
                 }
             }
             if (produced < count) {
@@ -226,7 +244,6 @@ static void sample_fq_xof_public(
         return;
     }
 
-    uint8_t block[KECCAK_RATE_256];
     while (produced < count) {
         shake256_squeeze(block, sizeof(block), &ctx);
         for (size_t i = 0; i < sizeof(block) && produced < count; i++) {

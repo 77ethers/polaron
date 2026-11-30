@@ -23,20 +23,20 @@ Today’s practical NIST post-quantum standards (`ML-KEM`, `ML-DSA`, `Falcon`) l
 | Parameter Set & Implementation | SK | PK | Signature | KeyGen | Sign | Verify | Soundness / Security |
 |---|---:|---:|---:|---:|---:|---:|---|
 | `Polaron-128f` Python 3.12 Ref (`reference_py/`) | 32 B | **88 B** | **4,363 B** | 24.3 ms | 536.6 ms | 373.4 ms | 133.9 bits (1-shot) |
-| `Polaron-128f` Portable C99 (`SIMD=portable`, oblivious CT) | **32 B** | **88 B** | **4,363 B** | **0.55 ms** | **16.50 ms** | **11.97 ms** | **133.9 bits (1-shot)** |
-| **`Polaron-128f` AVX2 C99 (pure FIPS-202, oblivious CT, `clang -O3`)** | **32 B** | **88 B** | **4,363 B** | **0.53 ms** | **5.03 ms** | **4.59 ms** | **133.9 bits (1-shot)** |
+| `Polaron-128f` Portable C99 (`SIMD=portable`, oblivious CT) | **32 B** | **88 B** | **4,363 B** | **1.35 ms** | **17.03 ms** | **12.75 ms** | **133.9 bits (1-shot)** |
+| **`Polaron-128f` AVX2 C99 (pure FIPS-202, oblivious CT, `clang -O3`)** | **32 B** | **88 B** | **4,363 B** | **0.60 ms** | **4.99 ms** | **4.61 ms** | **133.9 bits (1-shot)** |
 | `Polaron-128s` Portable C99 (`SIMD=portable`, bitsliced AES) | **32 B** | **64 B** | **3,955 B** | 64.9 ms | 177.3 ms | 114.6 ms | **134.4 bits (1-shot)** |
 | **`Polaron-128s` SIMD C99 (AES-NI + PCLMUL + AVX2, `clang -O3`)** | **32 B** | **64 B** | **3,955 B** | **0.49 ms** | **3.13–3.83 ms** | **2.44–3.18 ms** | **134.4 bits (1-shot)** |
-| **`Ed25519 + Polaron-128f` Hybrid (`clang -O3`, AVX2)** | **32 B** | **120 B** | **4,427 B** | **0.72 ms** | **5.85–6.06 ms** | **5.20–5.31 ms** | **Ed25519 + 133.9-bit PQ** |
-| **`Ed25519 + Polaron-128s` Hybrid (`clang -O3`, SIMD)** | **32 B** | **96 B** | **4,019 B** | **0.74 ms** | **4.52–4.89 ms** | **3.03–3.90 ms** | **Ed25519 + 134.4-bit PQ** |
+| **`Ed25519 + Polaron-128f` Hybrid (`clang -O3`, AVX2)** | **32 B** | **120 B** | **4,427 B** | **0.79 ms** | **6.20 ms** | **5.07 ms** | **Ed25519 + 133.9-bit PQ** |
+| **`Ed25519 + Polaron-128s` Hybrid (`clang -O3`, SIMD)** | **32 B** | **96 B** | **4,019 B** | **0.76 ms** | **5.33 ms** | **3.00 ms** | **Ed25519 + 134.4-bit PQ** |
 
 *Phase 2 primitives & side-channel verification (`c/tests/test_simd`, `test_hybrid`, `test_ctgrind`, `test_dudect`):*
-- **4-Way Keccak-f[1600] (AVX2):** `0.14–0.16 µs/lane` (~3.9× over fast unrolled scalar; ~10× over Phase 1 baseline)
-- **$\mathbb{F}_{251}$ Crystal Dot-Product & Oblivious Compaction (AVX2):** `dot_u8_x4(1596)` `0.32 µs` (4.3×); `compact_lt251_136` 0 vs 30 rejections `max|t| = 1.62` (`7,739 vs 7,738 cyc`)
+- **4-Way Keccak-f[1600] (AVX2):** `0.14–0.17 µs/lane` (~3.7–3.9× over fast unrolled scalar; ~10× over Phase 1 baseline)
+- **$\mathbb{F}_{251}$ Crystal Dot-Product & Oblivious Compaction (AVX2):** `dot_u8_x4(1596)` `0.32 µs` (4.4×); `compact_lt251_136` 0 vs 30 rejections `max|t| <= 2.12` (`6,625 vs 6,624 cyc`)
 - **AES-128-CTR PRG (AES-NI / full-bitsliced C99 fallback):** `2.1–2.6 GB/s` (FIPS-197 Appendix B & C.1 verified)
-- **$\text{GF}(2^{136})$ Arithmetic (PCLMULQDQ / constant-time C99 fallback):** `0.55–0.58 ms` for 32,640 muls (10.2× over portable)
-- **Built-In RFC 8032 Ed25519 (portable 10-limb C99, zero deps):** `0.20 ms KeyGen / 0.20 ms Sign / 0.41 ms Verify` (RFC 8032 §7.1 verified)
-- **Side-Channel Verification:** Valgrind **`ctgrind` `0 errors / 0 contexts`** (both `gcc -O3` & `clang -O3`, SIMD + portable) and **`dudect` Welch's t-test** passing all 12 primitive & full-scheme checks (`max|t| <= 3.76`, `--selftest` `|t| > 2000`).
+- **$\text{GF}(2^{136})$ Arithmetic (PCLMULQDQ / constant-time C99 fallback):** `0.55–0.59 ms` for 32,640 muls (10.3× over portable)
+- **Built-In RFC 8032 Ed25519 (portable 10-limb C99, zero deps):** `0.19 ms KeyGen / 0.20 ms Sign / 0.42 ms Verify` (RFC 8032 §7.1 verified)
+- **Side-Channel Verification:** Valgrind **`ctgrind` `0 errors / 0 contexts`** (both `gcc -O3` & `clang -O3`, SIMD + portable) and **`dudect` Welch's t-test** passing all 12 primitive & full-scheme checks (`max|t| <= 2.59`, `--selftest` `|t| > 2000`).
 
 *Cross-language verification:* `c/tests/test_polaron` (`Polaron-128f`), `c/tests/test_polaron128s` (`Polaron-128s`), and `c/tests/test_hybrid` (`Ed25519 + Polaron-128f/128s`) verify 100% **bit-for-bit identical** public keys and signatures against `test_vectors/polaron128f_kat.json`, `test_vectors/polaron128s_kat.json`, and `test_vectors/polaron_hybrid_kat.json` across **both** runtime-dispatched x86_64 SIMD and portable C99 fallback paths.
 
