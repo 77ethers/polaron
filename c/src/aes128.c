@@ -1,22 +1,26 @@
 /*
- * Constant-Time Bitsliced Portable C99 AES-128 + Runtime AES-NI Dispatch.
+ * Constant-Time Full-Bitsliced Portable C99 AES-128 + Runtime AES-NI Dispatch.
  *
  * Security hygiene:
  *   - ZERO S-box lookup tables (immune to cache-timing attacks).
- *   - SubBytes evaluates up to 64 S-boxes (4 full AES blocks) simultaneously
- *     via bitsliced GF(2^8) Fermat inversion (x^254) + affine transform.
- *   - MixColumns uses branchless constant-time xtime.
+ *   - All 10 AES rounds (SubBytes, ShiftRows, MixColumns, AddRoundKey) execute
+ *     entirely in 64-bit bitsliced representation (4 AES blocks in parallel,
+ *     bit layout pos = 16*row + 4*col + blk).
  */
 
 #include "aes128.h"
 #include "cpu_features.h"
 #include <string.h>
 
+static inline uint64_t rotr64(uint64_t x, unsigned int s) {
+    return (x >> s) | (x << (64U - s));
+}
+
 /* =========================================================================
  * Bitsliced GF(2^8) = F_2[x] / (x^8 + x^4 + x^3 + x + 1) on 64-byte batches
  * ========================================================================= */
 
-static void bs_gf256_sq(uint64_t out[8], const uint64_t a[8]) {
+static inline void bs_gf256_sq(uint64_t out[8], const uint64_t a[8]) {
     uint64_t t0 = a[0] ^ a[4] ^ a[6];
     uint64_t t1 = a[4] ^ a[6] ^ a[7];
     uint64_t t2 = a[1] ^ a[5];
@@ -29,23 +33,39 @@ static void bs_gf256_sq(uint64_t out[8], const uint64_t a[8]) {
     out[4] = t4; out[5] = t5; out[6] = t6; out[7] = t7;
 }
 
-static void bs_gf256_mul(uint64_t out[8], const uint64_t a[8], const uint64_t b[8]) {
-    uint64_t p[15] = {0};
-    for (int i = 0; i < 8; i++) {
-        for (int j = 0; j < 8; j++) {
-            p[i + j] ^= a[i] & b[j];
-        }
-    }
-    for (int k = 6; k >= 0; k--) {
-        uint64_t hi = p[8 + k];
-        p[4 + k] ^= hi;
-        p[3 + k] ^= hi;
-        p[1 + k] ^= hi;
-        p[0 + k] ^= hi;
-    }
-    for (int i = 0; i < 8; i++) {
-        out[i] = p[i];
-    }
+static inline void bs_gf256_mul(uint64_t out[8], const uint64_t a[8], const uint64_t b[8]) {
+    uint64_t a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3];
+    uint64_t a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7];
+    uint64_t b0 = b[0], b1 = b[1], b2 = b[2], b3 = b[3];
+    uint64_t b4 = b[4], b5 = b[5], b6 = b[6], b7 = b[7];
+
+    uint64_t p0  = (a0 & b0);
+    uint64_t p1  = (a0 & b1) ^ (a1 & b0);
+    uint64_t p2  = (a0 & b2) ^ (a1 & b1) ^ (a2 & b0);
+    uint64_t p3  = (a0 & b3) ^ (a1 & b2) ^ (a2 & b1) ^ (a3 & b0);
+    uint64_t p4  = (a0 & b4) ^ (a1 & b3) ^ (a2 & b2) ^ (a3 & b1) ^ (a4 & b0);
+    uint64_t p5  = (a0 & b5) ^ (a1 & b4) ^ (a2 & b3) ^ (a3 & b2) ^ (a4 & b1) ^ (a5 & b0);
+    uint64_t p6  = (a0 & b6) ^ (a1 & b5) ^ (a2 & b4) ^ (a3 & b3) ^ (a4 & b2) ^ (a5 & b1) ^ (a6 & b0);
+    uint64_t p7  = (a0 & b7) ^ (a1 & b6) ^ (a2 & b5) ^ (a3 & b4) ^ (a4 & b3) ^ (a5 & b2) ^ (a6 & b1) ^ (a7 & b0);
+    uint64_t p8  = (a1 & b7) ^ (a2 & b6) ^ (a3 & b5) ^ (a4 & b4) ^ (a5 & b3) ^ (a6 & b2) ^ (a7 & b1);
+    uint64_t p9  = (a2 & b7) ^ (a3 & b6) ^ (a4 & b5) ^ (a5 & b4) ^ (a6 & b3) ^ (a7 & b2);
+    uint64_t p10 = (a3 & b7) ^ (a4 & b6) ^ (a5 & b5) ^ (a6 & b4) ^ (a7 & b3);
+    uint64_t p11 = (a4 & b7) ^ (a5 & b6) ^ (a6 & b5) ^ (a7 & b4);
+    uint64_t p12 = (a5 & b7) ^ (a6 & b6) ^ (a7 & b5);
+    uint64_t p13 = (a6 & b7) ^ (a7 & b6);
+    uint64_t p14 = (a7 & b7);
+
+    /* Reduce p14..p8 mod x^8 + x^4 + x^3 + x + 1 */
+    p10 ^= p14; p9  ^= p14; p7 ^= p14; p6 ^= p14;
+    p9  ^= p13; p8  ^= p13; p6 ^= p13; p5 ^= p13;
+    p8  ^= p12; p7  ^= p12; p5 ^= p12; p4 ^= p12;
+    p7  ^= p11; p6  ^= p11; p4 ^= p11; p3 ^= p11;
+    p6  ^= p10; p5  ^= p10; p3 ^= p10; p2 ^= p10;
+    p5  ^= p9;  p4  ^= p9;  p2 ^= p9;  p1 ^= p9;
+    p4  ^= p8;  p3  ^= p8;  p1 ^= p8;  p0 ^= p8;
+
+    out[0] = p0; out[1] = p1; out[2] = p2; out[3] = p3;
+    out[4] = p4; out[5] = p5; out[6] = p6; out[7] = p7;
 }
 
 static void bs_aes_sbox_64(uint64_t q[8]) {
@@ -63,75 +83,119 @@ static void bs_aes_sbox_64(uint64_t q[8]) {
     bs_gf256_mul(x252, x240, x12);
     bs_gf256_mul(inv, x252, x2);
 
-    /* AES affine transform: s_i = inv_i ^ inv_{i+4} ^ inv_{i+5} ^ inv_{i+6} ^ inv_{i+7} ^ c_i (c = 0x63) */
-    q[0] = ~(inv[0] ^ inv[4] ^ inv[5] ^ inv[6] ^ inv[7]); /* c_0 = 1 */
-    q[1] = ~(inv[1] ^ inv[5] ^ inv[6] ^ inv[7] ^ inv[0]); /* c_1 = 1 */
-    q[2] =   inv[2] ^ inv[6] ^ inv[7] ^ inv[0] ^ inv[1];  /* c_2 = 0 */
-    q[3] =   inv[3] ^ inv[7] ^ inv[0] ^ inv[1] ^ inv[2];  /* c_3 = 0 */
-    q[4] =   inv[4] ^ inv[0] ^ inv[1] ^ inv[2] ^ inv[3];  /* c_4 = 0 */
-    q[5] = ~(inv[5] ^ inv[1] ^ inv[2] ^ inv[3] ^ inv[4]); /* c_5 = 1 */
-    q[6] = ~(inv[6] ^ inv[2] ^ inv[3] ^ inv[4] ^ inv[5]); /* c_6 = 1 */
-    q[7] =   inv[7] ^ inv[3] ^ inv[4] ^ inv[5] ^ inv[6];  /* c_7 = 0 */
+    q[0] = ~(inv[0] ^ inv[4] ^ inv[5] ^ inv[6] ^ inv[7]);
+    q[1] = ~(inv[1] ^ inv[5] ^ inv[6] ^ inv[7] ^ inv[0]);
+    q[2] =   inv[2] ^ inv[6] ^ inv[7] ^ inv[0] ^ inv[1];
+    q[3] =   inv[3] ^ inv[7] ^ inv[0] ^ inv[1] ^ inv[2];
+    q[4] =   inv[4] ^ inv[0] ^ inv[1] ^ inv[2] ^ inv[3];
+    q[5] = ~(inv[5] ^ inv[1] ^ inv[2] ^ inv[3] ^ inv[4]);
+    q[6] = ~(inv[6] ^ inv[2] ^ inv[3] ^ inv[4] ^ inv[5]);
+    q[7] =   inv[7] ^ inv[3] ^ inv[4] ^ inv[5] ^ inv[6];
 }
 
-/* Pack up to 64 bytes into 8 bit-planes q[0..7] (constant-time). */
-static void pack_bytes_to_bs(uint64_t q[8], const uint8_t *in, size_t nbytes) {
+/* Bitsliced ShiftRows for 4 blocks in pos = 16*r + 4*c + b layout */
+static inline void bs_shift_rows_4(uint64_t q[8]) {
+    for (int k = 0; k < 8; k++) {
+        uint64_t x = q[k];
+        uint64_t r0 = x & 0x000000000000FFFFULL;
+        uint64_t r1 = (x >> 16) & 0xFFFFULL;
+        uint64_t r2 = (x >> 32) & 0xFFFFULL;
+        uint64_t r3 = (x >> 48) & 0xFFFFULL;
+        r1 = ((r1 >> 4)  | (r1 << 12)) & 0xFFFFULL;
+        r2 = ((r2 >> 8)  | (r2 << 8))  & 0xFFFFULL;
+        r3 = ((r3 >> 12) | (r3 << 4))  & 0xFFFFULL;
+        q[k] = r0 | (r1 << 16) | (r2 << 32) | (r3 << 48);
+    }
+}
+
+/* Bitsliced MixColumns for 4 blocks in pos = 16*r + 4*c + b layout */
+static inline void bs_mix_columns_4(uint64_t q[8]) {
+    uint64_t t[8], r1[8];
+    for (int k = 0; k < 8; k++) {
+        r1[k] = rotr64(q[k], 16);
+        t[k] = q[k] ^ r1[k];
+    }
+    uint64_t xt0 = t[7];
+    uint64_t xt1 = t[0] ^ t[7];
+    uint64_t xt2 = t[1];
+    uint64_t xt3 = t[2] ^ t[7];
+    uint64_t xt4 = t[3] ^ t[7];
+    uint64_t xt5 = t[4];
+    uint64_t xt6 = t[5];
+    uint64_t xt7 = t[6];
+
+    q[0] = r1[0] ^ rotr64(t[0], 32) ^ xt0;
+    q[1] = r1[1] ^ rotr64(t[1], 32) ^ xt1;
+    q[2] = r1[2] ^ rotr64(t[2], 32) ^ xt2;
+    q[3] = r1[3] ^ rotr64(t[3], 32) ^ xt3;
+    q[4] = r1[4] ^ rotr64(t[4], 32) ^ xt4;
+    q[5] = r1[5] ^ rotr64(t[5], 32) ^ xt5;
+    q[6] = r1[6] ^ rotr64(t[6], 32) ^ xt6;
+    q[7] = r1[7] ^ rotr64(t[7], 32) ^ xt7;
+}
+
+/* Pack 1..4 blocks into pos = 16*r + 4*c + b bitsliced representation */
+static void pack_blocks_4(uint64_t q[8], const uint8_t *in, size_t nblocks) {
     memset(q, 0, sizeof(uint64_t) * 8U);
-    for (size_t i = 0; i < nbytes; i++) {
-        uint64_t b = in[i];
-        q[0] |= ((b >> 0) & 1ULL) << i;
-        q[1] |= ((b >> 1) & 1ULL) << i;
-        q[2] |= ((b >> 2) & 1ULL) << i;
-        q[3] |= ((b >> 3) & 1ULL) << i;
-        q[4] |= ((b >> 4) & 1ULL) << i;
-        q[5] |= ((b >> 5) & 1ULL) << i;
-        q[6] |= ((b >> 6) & 1ULL) << i;
-        q[7] |= ((b >> 7) & 1ULL) << i;
+    for (size_t b = 0; b < nblocks; b++) {
+        const uint8_t *blk = in + b * 16U;
+        for (size_t c = 0; c < 4; c++) {
+            for (size_t r = 0; r < 4; r++) {
+                uint64_t v = blk[c * 4U + r];
+                unsigned int pos = (unsigned int)(16U * r + 4U * c + b);
+                q[0] |= ((v >> 0) & 1ULL) << pos;
+                q[1] |= ((v >> 1) & 1ULL) << pos;
+                q[2] |= ((v >> 2) & 1ULL) << pos;
+                q[3] |= ((v >> 3) & 1ULL) << pos;
+                q[4] |= ((v >> 4) & 1ULL) << pos;
+                q[5] |= ((v >> 5) & 1ULL) << pos;
+                q[6] |= ((v >> 6) & 1ULL) << pos;
+                q[7] |= ((v >> 7) & 1ULL) << pos;
+            }
+        }
     }
 }
 
-static void unpack_bs_to_bytes(uint8_t *out, const uint64_t q[8], size_t nbytes) {
-    for (size_t i = 0; i < nbytes; i++) {
-        uint8_t v = (uint8_t)(
-            (((q[0] >> i) & 1ULL) << 0) |
-            (((q[1] >> i) & 1ULL) << 1) |
-            (((q[2] >> i) & 1ULL) << 2) |
-            (((q[3] >> i) & 1ULL) << 3) |
-            (((q[4] >> i) & 1ULL) << 4) |
-            (((q[5] >> i) & 1ULL) << 5) |
-            (((q[6] >> i) & 1ULL) << 6) |
-            (((q[7] >> i) & 1ULL) << 7)
-        );
-        out[i] = v;
+static void unpack_blocks_4(uint8_t *out, const uint64_t q[8], size_t nblocks) {
+    for (size_t b = 0; b < nblocks; b++) {
+        uint8_t *blk = out + b * 16U;
+        for (size_t c = 0; c < 4; c++) {
+            for (size_t r = 0; r < 4; r++) {
+                unsigned int pos = (unsigned int)(16U * r + 4U * c + b);
+                blk[c * 4U + r] = (uint8_t)(
+                    (((q[0] >> pos) & 1ULL) << 0) |
+                    (((q[1] >> pos) & 1ULL) << 1) |
+                    (((q[2] >> pos) & 1ULL) << 2) |
+                    (((q[3] >> pos) & 1ULL) << 3) |
+                    (((q[4] >> pos) & 1ULL) << 4) |
+                    (((q[5] >> pos) & 1ULL) << 5) |
+                    (((q[6] >> pos) & 1ULL) << 6) |
+                    (((q[7] >> pos) & 1ULL) << 7)
+                );
+            }
+        }
     }
 }
 
-static inline uint8_t ct_xtime(uint8_t x) {
-    uint8_t mask = (uint8_t)(-((uint8_t)(x >> 7)));
-    return (uint8_t)((x << 1) ^ (0x1BU & mask));
-}
-
-static void shift_rows_1block(uint8_t s[16]) {
-    uint8_t t;
-    /* Row 1: shift left by 1 (indices 1, 5, 9, 13) */
-    t = s[1]; s[1] = s[5]; s[5] = s[9]; s[9] = s[13]; s[13] = t;
-    /* Row 2: shift left by 2 (indices 2, 6, 10, 14) */
-    t = s[2]; s[2] = s[10]; s[10] = t;
-    t = s[6]; s[6] = s[14]; s[14] = t;
-    /* Row 3: shift left by 3 == right by 1 (indices 3, 7, 11, 15) */
-    t = s[15]; s[15] = s[11]; s[11] = s[7]; s[7] = s[3]; s[3] = t;
-}
-
-static void mix_columns_1block(uint8_t s[16]) {
-    for (int col = 0; col < 4; col++) {
-        uint8_t *c = s + col * 4;
-        uint8_t a0 = c[0], a1 = c[1], a2 = c[2], a3 = c[3];
-        uint8_t t = (uint8_t)(a0 ^ a1 ^ a2 ^ a3);
-        c[0] ^= (uint8_t)(t ^ ct_xtime((uint8_t)(a0 ^ a1)));
-        c[1] ^= (uint8_t)(t ^ ct_xtime((uint8_t)(a1 ^ a2)));
-        c[2] ^= (uint8_t)(t ^ ct_xtime((uint8_t)(a2 ^ a3)));
-        c[3] ^= (uint8_t)(t ^ ct_xtime((uint8_t)(a3 ^ a0)));
+/* Broadcast a single 16-byte round key across all 4 block lanes and XOR into q[8] */
+static void bs_add_rk_4(uint64_t q[8], const uint8_t rk[16]) {
+    uint64_t k0 = 0, k1 = 0, k2 = 0, k3 = 0, k4 = 0, k5 = 0, k6 = 0, k7 = 0;
+    for (size_t c = 0; c < 4; c++) {
+        for (size_t r = 0; r < 4; r++) {
+            uint64_t v = rk[c * 4U + r];
+            unsigned int sh = (unsigned int)(16U * r + 4U * c);
+            k0 |= (-(uint64_t)((v >> 0) & 1ULL) & 0xFULL) << sh;
+            k1 |= (-(uint64_t)((v >> 1) & 1ULL) & 0xFULL) << sh;
+            k2 |= (-(uint64_t)((v >> 2) & 1ULL) & 0xFULL) << sh;
+            k3 |= (-(uint64_t)((v >> 3) & 1ULL) & 0xFULL) << sh;
+            k4 |= (-(uint64_t)((v >> 4) & 1ULL) & 0xFULL) << sh;
+            k5 |= (-(uint64_t)((v >> 5) & 1ULL) & 0xFULL) << sh;
+            k6 |= (-(uint64_t)((v >> 6) & 1ULL) & 0xFULL) << sh;
+            k7 |= (-(uint64_t)((v >> 7) & 1ULL) & 0xFULL) << sh;
+        }
     }
+    q[0] ^= k0; q[1] ^= k1; q[2] ^= k2; q[3] ^= k3;
+    q[4] ^= k4; q[5] ^= k5; q[6] ^= k6; q[7] ^= k7;
 }
 
 static void aes128_init_portable(aes128_ctx *ctx, const uint8_t key[16]) {
@@ -142,11 +206,18 @@ static void aes128_init_portable(aes128_ctx *ctx, const uint8_t key[16]) {
     for (int r = 1; r <= 10; r++) {
         const uint8_t *prev = ctx->rk[r - 1];
         uint8_t *cur = ctx->rk[r];
-        uint8_t temp[4] = { prev[13], prev[14], prev[15], prev[12] }; /* RotWord */
-        uint64_t q[8];
-        pack_bytes_to_bs(q, temp, 4);
+        uint8_t temp[4] = { prev[13], prev[14], prev[15], prev[12] };
+        uint64_t q[8] = {0};
+        for (size_t i = 0; i < 4; i++) {
+            uint64_t b = temp[i];
+            for (size_t k = 0; k < 8; k++) q[k] |= ((b >> k) & 1ULL) << i;
+        }
         bs_aes_sbox_64(q);
-        unpack_bs_to_bytes(temp, q, 4);
+        for (size_t i = 0; i < 4; i++) {
+            uint8_t v = 0;
+            for (size_t k = 0; k < 8; k++) v |= (uint8_t)(((q[k] >> i) & 1ULL) << k);
+            temp[i] = v;
+        }
         temp[0] ^= RCON[r - 1];
 
         for (int i = 0; i < 4; i++)  cur[i] = (uint8_t)(prev[i] ^ temp[i]);
@@ -160,34 +231,21 @@ static void aes128_ecb_encrypt_n_portable(
     const uint8_t *in,
     size_t nblocks /* 1..4 */
 ) {
-    uint8_t st[64];
-    size_t nbytes = nblocks * 16U;
-    memcpy(st, in, nbytes);
-
-    for (size_t b = 0; b < nblocks; b++) {
-        for (size_t i = 0; i < 16; i++) {
-            st[b * 16U + i] ^= ctx->rk[0][i];
-        }
-    }
-
     uint64_t q[8];
-    for (int r = 1; r <= 10; r++) {
-        pack_bytes_to_bs(q, st, nbytes);
-        bs_aes_sbox_64(q);
-        unpack_bs_to_bytes(st, q, nbytes);
+    pack_blocks_4(q, in, nblocks);
+    bs_add_rk_4(q, ctx->rk[0]);
 
-        for (size_t b = 0; b < nblocks; b++) {
-            uint8_t *blk = st + b * 16U;
-            shift_rows_1block(blk);
-            if (r < 10) {
-                mix_columns_1block(blk);
-            }
-            for (size_t i = 0; i < 16; i++) {
-                blk[i] ^= ctx->rk[r][i];
-            }
-        }
+    for (int r = 1; r < 10; r++) {
+        bs_aes_sbox_64(q);
+        bs_shift_rows_4(q);
+        bs_mix_columns_4(q);
+        bs_add_rk_4(q, ctx->rk[r]);
     }
-    memcpy(out, st, nbytes);
+    bs_aes_sbox_64(q);
+    bs_shift_rows_4(q);
+    bs_add_rk_4(q, ctx->rk[10]);
+
+    unpack_blocks_4(out, q, nblocks);
 }
 
 /* =========================================================================
