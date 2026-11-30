@@ -26,7 +26,8 @@ jobs:
         run: |
           python3 reference_py/generate_kats.py
           python3 reference_py/generate_kats_128s.py
-          git diff --exit-code test_vectors/polaron128f_kat.json test_vectors/polaron128s_kat.json
+          python3 reference_py/generate_kats_hybrid.py
+          git diff --exit-code test_vectors/polaron128f_kat.json test_vectors/polaron128s_kat.json test_vectors/polaron_hybrid_kat.json
 
       - name: Build and test constant-time C99 libpolaron (${{ matrix.cc }}, SIMD=${{ matrix.simd }})
         run: |

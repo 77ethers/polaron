@@ -23,8 +23,11 @@ PORTABLE_SRCS = \
 	src/polaron_arith.c \
 	src/aes128.c \
 	src/gf2_136.c \
+	src/sha512.c \
+	src/ed25519.c \
 	src/polaron128f.c \
-	src/polaron128s.c
+	src/polaron128s.c \
+	src/polaron_hybrid.c
 
 AVX2_SRCS   = src/keccak_x4_avx2.c src/polaron_arith_avx2.c src/polaron128s_avx2.c
 AESNI_SRCS  = src/aes128_aesni.c
@@ -38,12 +41,13 @@ else
   BASE_CFLAGS = $(CFLAGS) -DPOLARON_NO_SIMD
 endif
 
-LIB            = libpolaron.a
-TEST_BIN       = tests/test_polaron
-TEST_128S_BIN  = tests/test_polaron128s
-TEST_SIMD_BIN  = tests/test_simd
+LIB              = libpolaron.a
+TEST_BIN         = tests/test_polaron
+TEST_128S_BIN    = tests/test_polaron128s
+TEST_HYBRID_BIN  = tests/test_hybrid
+TEST_SIMD_BIN    = tests/test_simd
 
-.PHONY: all test test-simd test-128s clean
+.PHONY: all test test-simd test-128s test-hybrid clean
 
 all: $(LIB)
 
@@ -68,6 +72,9 @@ $(TEST_BIN): $(LIB) tests/test_polaron.c
 $(TEST_128S_BIN): $(LIB) tests/test_polaron128s.c
 	$(CC) $(BASE_CFLAGS) tests/test_polaron128s.c $(LIB) -o $@
 
+$(TEST_HYBRID_BIN): $(LIB) tests/test_hybrid.c
+	$(CC) $(BASE_CFLAGS) tests/test_hybrid.c $(LIB) -o $@
+
 $(TEST_SIMD_BIN): $(LIB) tests/test_simd.c
 	$(CC) $(BASE_CFLAGS) tests/test_simd.c $(LIB) -o $@
 
@@ -77,10 +84,14 @@ test-simd: $(TEST_SIMD_BIN)
 test-128s: $(TEST_128S_BIN)
 	./$(TEST_128S_BIN) ../test_vectors/polaron128s_kat.json
 
-test: $(TEST_BIN) $(TEST_128S_BIN) $(TEST_SIMD_BIN)
+test-hybrid: $(TEST_HYBRID_BIN)
+	./$(TEST_HYBRID_BIN) ../test_vectors/polaron_hybrid_kat.json
+
+test: $(TEST_BIN) $(TEST_128S_BIN) $(TEST_HYBRID_BIN) $(TEST_SIMD_BIN)
 	./$(TEST_SIMD_BIN)
 	./$(TEST_BIN) ../test_vectors/polaron128f_kat.json
 	./$(TEST_128S_BIN) ../test_vectors/polaron128s_kat.json
+	./$(TEST_HYBRID_BIN) ../test_vectors/polaron_hybrid_kat.json
 
 clean:
-	rm -f $(PORTABLE_SRCS:.c=.o) $(AVX2_SRCS:.c=.o) $(AESNI_SRCS:.c=.o) $(PCLMUL_SRCS:.c=.o) $(LIB) $(TEST_BIN) $(TEST_128S_BIN) $(TEST_SIMD_BIN)
+	rm -f $(PORTABLE_SRCS:.c=.o) $(AVX2_SRCS:.c=.o) $(AESNI_SRCS:.c=.o) $(PCLMUL_SRCS:.c=.o) $(LIB) $(TEST_BIN) $(TEST_128S_BIN) $(TEST_HYBRID_BIN) $(TEST_SIMD_BIN)
