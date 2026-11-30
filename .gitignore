@@ -7,6 +7,9 @@ c/tests/test_polaron
 c/tests/test_polaron128s
 c/tests/test_hybrid
 c/tests/test_simd
+c/tests/test_dudect
+c/tests/test_ctgrind
+c/ctgrind_build/
 
 # Python
 __pycache__/

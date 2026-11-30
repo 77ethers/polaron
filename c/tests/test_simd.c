@@ -222,7 +222,53 @@ static int test_arith_f251(uint32_t hw) {
     }
     (void)sink;
 
-    printf("  [PASS] F_251 dot_u8 / dot_u8_x4 / leaf_acc AVX2 == Portable C99 (all edge lengths)\n");
+    /* Cross-verify polaron_compact_lt251_136 (count=56 and count=91, AVX2 == Portable == naive) */
+    for (int trial = 0; trial < 200; trial++) {
+        uint8_t raw[136], ref_out[91], port_out[91], avx_out[91];
+        size_t count = (trial & 1) ? 91U : 56U;
+        size_t max_rej = (count == 91U) ? 45U : 80U;
+        if (trial < 6) {
+            /* Deterministic adversarial patterns: 0, 1, 15, 30, max_rej rejections */
+            static const size_t rej_counts[6] = { 0, 1, 15, 30, 45, 80 };
+            size_t target_rej = rej_counts[trial];
+            if (target_rej > max_rej) target_rej = max_rej;
+            for (size_t i = 0; i < 136U; i++) {
+                raw[i] = (i < target_rej) ? (uint8_t)(251U + (i % 5U)) : (uint8_t)(i % 251U);
+            }
+        } else {
+            for (size_t i = 0; i < 136U; i++) {
+                uint8_t bval = (uint8_t)(xorshift64() & 0xFFU);
+                /* Stress higher rejection densities (~20%) on half of trials */
+                if ((trial % 4) == 0 && (bval < 50U)) bval = (uint8_t)(251U + (bval % 5U));
+                raw[i] = bval;
+            }
+        }
+        size_t ref_ok = 0;
+        for (size_t i = 0; i < 136U; i++) {
+            if (raw[i] < 251U) {
+                if (ref_ok < count) ref_out[ref_ok] = raw[i];
+                ref_ok++;
+            }
+        }
+
+        polaron_cpu_set_override(0U, 1);
+        size_t p_ok = polaron_compact_lt251_136(port_out, count, raw);
+        if (p_ok != ref_ok || (ref_ok >= count && memcmp(port_out, ref_out, count) != 0)) {
+            fprintf(stderr, "FAIL: polaron_compact_lt251_136 portable mismatch on trial %d\n", trial);
+            return -1;
+        }
+        if (hw & POLARON_CPU_AVX2) {
+            polaron_cpu_set_override(hw, 1);
+            size_t a_ok = polaron_compact_lt251_136(avx_out, count, raw);
+            if (a_ok != ref_ok || (ref_ok >= count && memcmp(avx_out, ref_out, count) != 0)) {
+                fprintf(stderr, "FAIL: polaron_compact_lt251_136 AVX2 mismatch on trial %d\n", trial);
+                return -1;
+            }
+        }
+    }
+    polaron_cpu_set_override(0, 0);
+
+    printf("  [PASS] F_251 dot_u8 / dot_u8_x4 / leaf_acc / compact_lt251 AVX2 == Portable C99\n");
     if (hw & POLARON_CPU_AVX2) {
         printf("         dot_u8_x4(len=1596): Portable %.3f us | AVX2 %.3f us (%.2fx)\n",
                us_port, us_avx2, us_port / us_avx2);

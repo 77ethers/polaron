@@ -39,3 +39,27 @@ jobs:
         run: |
           python3 research/experiments.py
           python3 research/benchmark_v2.py
+
+  side-channel-ci:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [ gcc, clang ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Valgrind for ctgrind taint verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+
+      - name: Run Valgrind ctgrind constant-time taint suite (${{ matrix.cc }})
+        run: |
+          make -C c clean
+          make -C c CC=${{ matrix.cc }} test-ctgrind
+
+      - name: Run dudect Welch's t-test timing side-channel suite (${{ matrix.cc }})
+        run: |
+          make -C c clean
+          make -C c CC=${{ matrix.cc }} DUDECT_FLAGS="--quick" test-dudect
