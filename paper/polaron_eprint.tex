@@ -1,0 +1,211 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\Fq}{\mathbb{F}_q}
+\newcommand{\Ft}{\mathbb{F}_2}
+\newcommand{\Fp}{\mathbb{F}_{251}}
+\newcommand{\K}{\mathbb{K}}
+\newcommand{\GF}[1]{\mathrm{GF}(2^{#1})}
+\newcommand{\Adv}{\mathrm{Adv}}
+
+\title{\textbf{Polaron: Non-Lattice Post-Quantum Signatures from Unstructured Polaron-Crystal Quadratic Forms and Verified Constant-Time VOLE-in-the-Head}}
+\author{Polaron Research Collective \\ \texttt{https://github.com/77ethers/polaron}}
+\date{Draft Manuscript --- Version 0.2 (November 2026)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present \textbf{Polaron}, a family of trapdoor-free, non-lattice post-quantum digital signatures inspired by anisotropic electron-polaron transport in defect-doped crystals and instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via VOLE-in-the-Head (VOLEitH). Polaron provides two NIST Category~1 profiles---\texttt{Polaron-128f} over $\Fp$ ($88\,$B public key, $4{,}363\,$B signature, pure FIPS-202) and \texttt{Polaron-128s} over Pauli $\Ft$ / $\GF{136}$ ($64\,$B public key, $3{,}955\,$B signature, fixed-key AES-128 MMO GGM PRG)---together with non-separable, domain-separated, public-key-bound \texttt{Ed25519 + Polaron} hybrid composites ($96$--$120\,$B public key, $4{,}019$--$4{,}427\,$B signature).
+
+We give formal EUF-CMA security reductions in the Random Oracle Model (ROM) and Quantum Random Oracle Model (QROM), a hybrid combiner theorem ruling out signature stripping and key substitution, and reproducible classical/quantum cryptanalytic cost estimates across NIST Categories~1, 3, and~5. On the engineering side, our zero-dependency C99 + runtime-dispatched x86\_64 SIMD core (\texttt{libpolaron}) achieves $0.49\,$ms KeyGen, $3.23\,$ms Sign, and $2.60\,$ms Verify for \texttt{Polaron-128s}, while passing automated Valgrind \texttt{ctgrind} taint verification ($0$ errors across both \texttt{gcc -O3} and \texttt{clang -O3}, SIMD and portable) and Welch's $t$-test (\texttt{dudect}) timing CI ($\max |t| \le 2.59$). Finally, we report empirical spectral, MinRank, and exact degree-3 Macaulay cryptanalysis of aperiodic quasicrystal coupling tensors, demonstrating why raw linear quasicrystals fail MinRank while publishing nonlinearly lifted Fibonacci quasicrystal instances as an open research challenge.
+\end{abstract}
+
+\section{Introduction}
+Practical post-quantum digital signature deployment is currently dominated by structured lattice constructions (\texttt{ML-DSA}, \texttt{Falcon}), while the sole non-lattice NIST standard (\texttt{SLH-DSA}) incurs $7.8$--$49\,$KB signatures. Cryptographic diversity requires compact, fast, trapdoor-free alternatives whose security relies on an independent mathematical hardness assumption.
+
+\paragraph{Physical Inspiration vs.\ Cryptographic Grounding.}
+In a defect-doped crystal, localized charge carriers (small polarons) distort the surrounding lattice and interact via pairwise Coulomb repulsion, altering directional conductivity along crystallographic axes:
+\begin{equation}\label{eq:crystal}
+  G_k(\mathbf{s}) = \sum_{i=0}^{n-1} H_{k,i} s_i + \sum_{0 \le i \le j < n} J_{k,(i,j)} s_i s_j \in \Fq, \qquad k \in \{0,\dots,m-1\}.
+\end{equation}
+As demonstrated in our companion red-team suite (\texttt{research/physical\_toy.py}), evaluating Eq.~\eqref{eq:crystal} over $\mathbb{R}$ fails catastrophically under gradient descent (recovering $27/32$ secret sites). Moving Eq.~\eqref{eq:crystal} over finite fields ($\Fp$ for \texttt{Polaron-128f} and Pauli-exclusion $\Ft$ with $s_i^2=s_i$ for \texttt{Polaron-128s}) with unstructured pseudorandom tensors $(H, J)$ eliminates continuity, hidden periodicity (Shor), and algebraic trapdoors (Rainbow/MinRank), yielding an exact unstructured $\mathrm{MQ}_{q,n,m}$ one-way function in the same family as NIST Round~2 candidate MQOM~\cite{mqom2024}.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+  \item \textbf{Dual Conservative Profiles \& Hybrid Composites:} Pure FIPS-202 \texttt{Polaron-128f} ($88\,$B PK, $4{,}363\,$B Sig), ultra-compact Pauli $\Ft$ \texttt{Polaron-128s} ($64\,$B PK, $3{,}955\,$B Sig), and zero-dependency non-separable \texttt{Ed25519 + Polaron} hybrids ($96$--$120\,$B PK).
+  \item \textbf{Formal ROM/QROM \& Hybrid Proofs:} Special soundness, HVZK, QROM Fiat--Shamir security via Don--Fehr--Majenz--Schaffner~\cite{dfms2019qrom,dfms2022online} and Baum et al.~\cite{baum2023voleith}, and a non-separable hybrid combiner bound.
+  \item \textbf{Reproducible Security Estimator:} Zero-dependency estimator covering Hybrid~F4/F5~\cite{bettale2009hybrid}, Block-Wiedemann~XL~\cite{courtois2000xl}, Crossbred~\cite{joux2018crossbred}, BooleanSolve~\cite{bardet2013booleansolve}, Dinur~\cite{dinur2021polynomial}, quantum Grover hybrids, and VOLEitH soundness across NIST Categories~1, 3, and~5.
+  \item \textbf{Verified Constant-Time Core \& Multi-Language Ecosystem:} Zero-dependency C99 + AVX2/AES-NI/PCLMULQDQ core hardened with compiler CT barriers and oblivious $\Fp$ compaction, verified by \texttt{ctgrind} ($0$ leaks) and \texttt{dudect}~\cite{reparaz2017dudect}, with KAT-verified bindings for Rust \texttt{\#![no\_std]}, Python, freestanding WebAssembly ($133\,$KB), Go \texttt{crypto.Signer}, PQClean, and an OpenSSL~3.0 provider.
+  \item \textbf{Empirical Quasicrystal Cryptanalysis \& Public Challenges:} Quantitative spectral, MinRank, and exact Macaulay rank audits of Fibonacci/Ammann--Beenker quasicrystal tensors~\cite{shechtman1984quasicrystal}, plus $19$ scaled public challenges in \texttt{/challenges/}.
+\end{enumerate}
+
+\section{Preliminaries and Hardness Assumptions}
+
+\begin{definition}[Search $\mathrm{MQ}_{q,n,m}$ Problem]
+Given uniformly random quadratic polynomials $G = (G_0, \dots, G_{m-1}) \in \Fq[x_0,\dots,x_{n-1}]^m$ of degree $2$ and a target $\mathbf{v} = G(\mathbf{s})$ for uniformly random $\mathbf{s} \leftarrow \Fq^n$, find any $\mathbf{s}' \in \Fq^n$ such that $G(\mathbf{s}') = \mathbf{v}$.
+\end{definition}
+
+For any quadratic map $G(\mathbf{x}) = H\mathbf{x} + Q(\mathbf{x})$, the associated polar form
+\[
+  B(\mathbf{x}, \mathbf{y}) \;:=\; G(\mathbf{x} + \mathbf{y}) - G(\mathbf{x}) - G(\mathbf{y})
+\]
+is bilinear in $(\mathbf{x}, \mathbf{y})$. Over an extension field $\K / \Fq$ of degree $r$, given an additive VOLE correlation $\mathbf{Q} = \mathbf{V} + \Delta \cdot \mathbf{s} \in \K^n$ (with verifier-known $\Delta \in \K$ and $\mathbf{Q} \in \K^n$, and prover-known $\mathbf{s} \in \Fq^n$ and $\mathbf{V} \in \K^n$), evaluating $G$ on $\mathbf{Q}$ yields the exact degree-2 identity:
+\begin{equation}\label{eq:vole-identity}
+  Q_k(\mathbf{Q}) + \Delta\, H_k \mathbf{Q} - \Delta^2 v_k
+  \;=\;
+  \underbrace{Q_k(\mathbf{V})}_{A_{0,k}}
+  \;+\;
+  \Delta \underbrace{\bigl(B_k(\mathbf{V}, \mathbf{s}) + H_k \mathbf{V}\bigr)}_{A_{1,k}}
+  \;+\;
+  \Delta^2 \underbrace{\bigl(G_k(\mathbf{s}) - v_k\bigr)}_{= 0 \iff G_k(\mathbf{s})=v_k}.
+\end{equation}
+Compressing all $m$ equations via random verifier weights $\gamma_0,\dots,\gamma_{m-1} \in \K$ and masking with a fresh VOLE pair $(u^*, V^*, Q^*)$ satisfying $Q^* = V^* + \Delta u^*$ yields $\tilde{A}_0 + \Delta \tilde{A}_1 = \sum_k \gamma_k (Q_k(\mathbf{Q}) + \Delta H_k \mathbf{Q} - \Delta^2 v_k) + Q^*$ whenever $G(\mathbf{s}) = \mathbf{v}$.
+
+\section{Normative Constructions}
+
+Table~\ref{tab:params} summarizes the normative NIST Category~1 profiles and proposed Category~3/5 extensions.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Profile & Cat & Field & $n=m$ & $\tau$ & SK & PK & Sig & Soundness & MQ (Cl / Q) \\
+\midrule
+\textbf{Polaron-128f} & L1 & $\Fp$ & 56 & 17 & 32\,B & \textbf{88\,B} & \textbf{4,363\,B} & \textbf{133.9\,b} & 158.7 / 137.1\,b \\
+\textbf{Polaron-128s} & L1 & $\Ft$ & 256 & 17 & 32\,B & \textbf{64\,B} & \textbf{3,955\,B} & \textbf{134.4\,b} & 193.7 / 118.3\,b \\
+\textbf{Ed25519+128f} & L1 & Ed+$\Fp$ & 56 & 17 & 32\,B & \textbf{120\,B} & \textbf{4,427\,B} & Ed+133.9\,b & $\ge$128 / 137.1\,b \\
+\textbf{Ed25519+128s} & L1 & Ed+$\Ft$ & 256 & 17 & 32\,B & \textbf{96\,B} & \textbf{4,019\,B} & Ed+134.4\,b & $\ge$128 / 118.3\,b \\
+\midrule
+Polaron-192f (cand.) & L3 & $\Fp$ & 80 & 25 & 48\,B & 128\,B & 9,419\,B & 197.6\,b & 220.8 / 187.5\,b \\
+Polaron-192s (cand.) & L3 & $\Ft$ & 320 & 25 & 48\,B & 88\,B & 8,419\,B & 198.4\,b & 238.8 / 147.8\,b \\
+Polaron-256f (cand.) & L5 & $\Fp$ & 104 & 33 & 64\,B & 168\,B & 16,395\,B & 261.3\,b & 279.9 / 238.2\,b \\
+Polaron-256s (cand.) & L5 & $\Ft$ & 416 & 33 & 64\,B & 116\,B & 14,679\,B & 262.4\,b & 306.2 / 192.2\,b \\
+\bottomrule
+\end{tabular}
+\caption{Normative NIST Category~1 Polaron profiles and Category~3/5 parameter candidates computed by \texttt{research/security\_estimator.py}.}
+\label{tab:params}
+\end{table}
+
+\paragraph{Polaron-128f ($\Fp$, Pure FIPS-202).}
+Uses $\K = \Fp[X]/(X^{17}+X+14)$ ($|\K| = 251^{17} \approx 2^{135.51}$), $\tau = 17$ depth-8 GGM trees with $M = 250$ active leaves representing nonzero points $p \in \Fp^*$, universal consistency padding $\mathrm{PAD} = 18$ ($251^{18} \approx 2^{143.48}$), and pure FIPS-202 (\texttt{SHA3-256} / \texttt{SHAKE256}) throughout.
+
+\paragraph{Polaron-128s (Pauli $\Ft$, $\GF{136}$).}
+Eliminates rejection sampling completely via binary Pauli occupancy $s_i \in \Ft$ ($n = m = 256$), extension field $\K = \Ft[X]/(X^{136} + X^5 + X^3 + X^2 + 1)$ ($|\K| = 2^{136}$), $\tau = 17$ depth-8 GGM trees ($M = 256$ leaves, $8\tau = 136$ bits directly encoding $\Delta \in \K$), $\mathrm{PAD} = 144$ bits, axis-packed streaming \texttt{AES-128-CTR} crystal expansion ($<8.2\,$KB L1 state), and per-signature fixed-key \texttt{AES-128} Matyas--Meyer--Oseas (MMO) GGM/leaf PRG.
+
+\paragraph{Non-Separable Hybrid Composites.}
+From a single $32\,$B master seed $\mathsf{sk}$, independent sub-seeds $\mathsf{sk}_{\mathrm{ed}}$ and $\mathsf{sk}_{\mathrm{pq}}$ are derived via domain-separated \texttt{SHAKE256}. Both standalone RFC~8032 Ed25519~\cite{rfc8032} and Polaron sign the composite digest-bound transcript:
+\[
+  M' \;=\; \mathsf{DOM}_{30} \;\|\; \mathsf{pk}_{\mathrm{ed}} \;\|\; \mathsf{pk}_{\mathrm{pq}} \;\|\; \mathrm{SHA3\text{-}256}(\texttt{"POLARON-HYBRID-MSG"} \;\|\; M).
+\]
+Verification succeeds if and only if \emph{both} strict canonical Ed25519 ($S < L$, $y < p$, $\neg(x=0 \land \mathrm{sign}=1)$) and Polaron verifications accept.
+
+\section{Formal Security Analysis (ROM and QROM)}
+
+\begin{theorem}[VOLEitH One-Shot Soundness and HVZK]\label{thm:vole}
+In the Random Oracle Model (modeling the GGM PRG and leaf commitments as ideal binding commitments), the 5-pass Polaron VOLEitH interactive proof for relation $\mathcal{R} = \{((H, J, \mathbf{v}), \mathbf{s}) : G(\mathbf{s}) = \mathbf{v}\}$ satisfies:
+\begin{enumerate}
+  \item \textbf{Perfect Completeness:} An honest prover with $G(\mathbf{s}) = \mathbf{v}$ always convinces the verifier.
+  \item \textbf{Special Soundness:} Any cheating prover holding no witness $\mathbf{s}$ with $G(\mathbf{s}) = \mathbf{v}$ convinces the verifier with probability at most
+  \begin{equation}\label{eq:soundness}
+    \epsilon_{\mathrm{1\text{-}shot}} \;\le\; \frac{1}{q^{\mathrm{PAD}}} \;+\; \frac{1}{|\K|} \;+\; \frac{2}{M^\tau},
+  \end{equation}
+  yielding $\epsilon_{\mathrm{1\text{-}shot}} \le 2^{-133.86}$ for \texttt{Polaron-128f} and $\epsilon_{\mathrm{1\text{-}shot}} \le 2^{-134.41}$ for \texttt{Polaron-128s}.
+  \item \textbf{Honest-Verifier Zero-Knowledge (HVZK):} Given challenge $(\mathbf{H}', \boldsymbol{\gamma}, \Delta)$, a PPT simulator produces transcripts computationally indistinguishable from real executions under the PRG security of the GGM tree expansion and hiding of leaf commitments.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof Sketch]
+Completeness follows directly from Eq.~\eqref{eq:vole-identity}. For soundness, fix the commitment $h_{\mathrm{com}}$; binding of \texttt{SHA3-256} fixes all $\tau \cdot M$ leaf vectors $\mathbf{r}_{j,\ell}$ and alignment offsets $\delta_0, \delta_{\mathrm{align}}$. Either:
+(i)~the committed vectors fail universal consistency $\mathbf{H}' \mathbf{u}_0 + \mathbf{u}_{\mathrm{pad}}$ across trees, which survives random $\mathbf{H}'$ with probability at most $q^{-\mathrm{PAD}}$; or
+(ii)~the committed witness $\hat{\mathbf{s}} = \mathbf{u}_0 + \delta_0$ satisfies $G(\hat{\mathbf{s}}) \ne \mathbf{v}$, so the compressed residual $R_{\boldsymbol{\gamma}} = \sum_k \gamma_k (G_k(\hat{\mathbf{s}}) - v_k) \in \K$ is zero with probability at most $|\K|^{-1}$ over random $\boldsymbol{\gamma} \in \K^m$; or
+(iii)~conditioning on consistent VOLE correlations and $R_{\boldsymbol{\gamma}} \ne 0$, the committed $\tilde{A}_0, \tilde{A}_1$ define a non-zero degree-2 polynomial $P(\Delta) = R_{\boldsymbol{\gamma}} \Delta^2 + (\tilde{A}_1 - \hat{A}_1)\Delta + (\tilde{A}_0 - \hat{A}_0) \in \K[\Delta]$ having at most $2$ roots in $\K$, hence probability at most $2 / M^\tau$ over uniform $\Delta$ (since every point in the support of $\Delta$ occurs with probability $M^{-\tau}$). A union bound yields Eq.~\eqref{eq:soundness}. For HVZK, the simulator samples random hidden leaf commitments $\mathrm{lc}_{j,\Delta_j}$, random $\delta_0, \delta_{\mathrm{align}}, \tilde{\mathbf{u}}, \tilde{A}_1$, sets $\tilde{A}_0$ deterministically from the verification equation, and opens all $M-1$ sibling paths per tree; indistinguishability reduces directly to GGM PRG pseudorandomness and leaf-commitment hiding (with $\tilde{\mathbf{u}}$ and $\tilde{A}_1$ information-theoretically masked by the unopened leaves' random pads $\mathbf{u}_{\mathrm{pad}}$ and $u^*$).
+\end{proof}
+
+\begin{theorem}[QROM EUF-CMA Security of Polaron]\label{thm:qrom}
+Let $\mathcal{A}$ be a quantum adversary making at most $q_H$ quantum queries to the random oracles and $q_S$ classical signing queries against Polaron (\texttt{128f} or \texttt{128s}). Modeling the Fiat--Shamir hashes as quantum-accessible random oracles and applying the Don--Fehr--Majenz--Schaffner measure-and-reprogram transform~\cite{dfms2019qrom,dfms2022online} together with the VOLEitH QROM security theorem of Baum et al.~\cite{baum2023voleith}, there exists a QPT extractor $\mathcal{B}$ solving $\mathrm{MQ}_{q,n,m}$ such that
+\[
+  \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{A})
+  \;\le\;
+  \mathrm{Adv}^{\mathrm{MQ}}_{q,n,m}(\mathcal{B})
+  \;+\; q_S \cdot \Adv^{\mathrm{HVZK}}
+  \;+\; O\!\left(q_H^2 \cdot \epsilon_{\mathrm{1\text{-}shot}}\right)
+  \;+\; \mathrm{negl}(\lambda).
+\]
+\end{theorem}
+
+\noindent
+Concretely, since $\epsilon_{\mathrm{1\text{-}shot}} \le 2^{-133.9}$ (\texttt{128f}) and $\le 2^{-134.4}$ (\texttt{128s}), any Kales--Zaverucha~\cite{kales2020forging} or quantum Grover Fiat--Shamir grinding attack requires $\Omega(\epsilon_{\mathrm{1\text{-}shot}}^{-1/2}) \ge 2^{66.9}$ quantum oracle queries, exceeding NIST Category~1's $2^{64}$ AES-128 Grover query benchmark.
+
+\begin{theorem}[Non-Separable Hybrid Combiner Security]\label{thm:hybrid}
+For \texttt{Ed25519 + Polaron-128\{f,s\}}, any PPT (resp.\ QPT) EUF-CMA adversary $\mathcal{A}$ satisfies
+\[
+  \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Hybrid}}(\mathcal{A})
+  \;\le\;
+  \min\!\bigl(\Adv^{\mathrm{SUF\text{-}CMA}}_{\mathrm{Ed25519}}(\mathcal{B}_1),\; \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)\bigr)
+  \;+\; \Adv^{\mathrm{CR}}_{\mathrm{SHA3\text{-}256}}(\mathcal{B}_3)
+  \;+\; \Adv^{\mathrm{PRF}}_{\mathrm{SHAKE256}}(\mathcal{B}_4).
+\]
+\end{theorem}
+
+\begin{proof}[Proof Sketch]
+By PRF security of domain-separated \texttt{SHAKE256}, $(\mathsf{sk}_{\mathrm{ed}}, \mathsf{sk}_{\mathrm{pq}})$ are indistinguishable from independent random seeds. Given a valid forgery $(M^*, \sigma_{\mathrm{ed}}^* \| \sigma_{\mathrm{pq}}^*)$ on a fresh message $M^* \notin \{M_1,\dots,M_{q_S}\}$ under $\mathsf{pk}_{\mathrm{hyb}}$, either $\mathrm{SHA3\text{-}256}(\texttt{"POLARON-HYBRID-MSG"} \| M^*)$ collides with some queried $M_i$ (breaking SHA3-256 collision resistance $\mathcal{B}_3$), or the prefixed transcript $M'^*$ is fresh under \emph{both} component schemes. Reduction $\mathcal{B}_1$ embeds an Ed25519 challenge key $\mathsf{pk}_{\mathrm{ed}}$ and samples $\mathsf{sk}_{\mathrm{pq}}$ honestly to answer signing queries; any valid hybrid forgery outputs a valid Ed25519 forgery on $M'^*$. Symmetrically, $\mathcal{B}_2$ embeds a Polaron challenge key $\mathsf{pk}_{\mathrm{pq}}$ and samples $\mathsf{sk}_{\mathrm{ed}}$ honestly. Domain label $\mathsf{DOM}_{30}$ and public key $\mathsf{pk}_{\mathrm{hyb}}$ inside $M'$ prevent cross-protocol replay and key-substitution stripping.
+\end{proof}
+
+\section{Concrete Algebraic and Quantum Security Margins}
+Using our zero-dependency estimator (\texttt{research/security\_estimator.py}), we evaluate Bettale--Faug\`ere--Perret Hybrid~F4/F5~\cite{bettale2009hybrid}, Block-Wiedemann~XL~\cite{courtois2000xl}, Joux--Vitse Crossbred~\cite{joux2018crossbred}, Dinur's polynomial method~\cite{dinur2021polynomial}, BooleanSolve~\cite{bardet2013booleansolve}, and quantum Grover hybrids:
+\begin{itemize}
+  \item \textbf{\texttt{Polaron-128f} ($q=251, n=m=56$):} Classical Hybrid-F4 ($\omega=2.0$ optimistic attacker) requires $2^{158.7}$ bit gates ($2^{182.4}$ at $\omega=2.37155$, $2^{208.7}$ at $\omega=2.807$); Block-Wiedemann~XL requires $2^{170.8}$ gates; Quantum Grover-Hybrid-F4 ($\omega=2.0$) requires $2^{137.1}$ gates ($> 128$-bit margin).
+  \item \textbf{\texttt{Polaron-128s} ($q=2, n=m=256$):} Dinur's algorithm requires $2^{193.7}$ bit operations ($0.6943n + 2\log_2 n$); BooleanSolve requires $2^{202.8}$ classical and $2^{118.3}$ quantum operations; Hybrid-F4 ($\omega=2.0$) requires $2^{229.0}$ classical gates and Grover search requires $2^{128.0}$ quantum oracle evaluations.
+\end{itemize}
+
+\section{Constant-Time Engineering and Side-Channel Verification}
+All four profiles share a zero-dependency C99 core (\texttt{c/}) compiled with \texttt{-std=c99 -O3 -Wall -Wextra -Werror -Wpedantic} and runtime CPUID dispatch (\texttt{AVX2} / \texttt{AES-NI} / \texttt{PCLMULQDQ}) with a bit-identical portable C99 fallback.
+\begin{itemize}
+  \item \textbf{Compiler Leaks Caught by \texttt{ctgrind}:} Automated Valgrind Memcheck taint analysis (\texttt{c/tests/test\_ctgrind.c}) caught genuine LLVM \texttt{-O3} optimizations that introduced secret-dependent \texttt{cmov} instructions in \texttt{ct\_mod251\_u32} and \texttt{fe\_tobytes}, and loop-unswitched \texttt{get\_bit\_mask} in \texttt{crystal\_conductivity\_128s}. Inserting zero-cost inline assembly barriers (\texttt{polaron\_ct\_barrier\_u32/u64}) eliminated all leaks: \textbf{$0$ errors from $0$ contexts} across both \texttt{gcc -O3} and \texttt{clang -O3}, on both SIMD and portable paths.
+  \item \textbf{Oblivious $\Fp$ Compaction:} \texttt{polaron\_compact\_lt251\_136} (AVX2 + portable radix-2 left-packing) eliminates rejection-sampling branches in \texttt{Polaron-128f} ($0$ vs.\ $30$ rejections: $6{,}625$ vs.\ $6{,}624$ cycles, $\max|t| \le 2.12$).
+  \item \textbf{Statistical Timing CI (\texttt{dudect}~\cite{reparaz2017dudect}):} All $12$ primitive and full-scheme checks pass with $\max|t| \le 2.59$ across \texttt{gcc} and \texttt{clang} (with built-in leak detector \texttt{--selftest} yielding $|t| > 2000$).
+  \item \textbf{Bare-Metal Performance (Intel Xeon @ 2.3\,GHz, \texttt{clang -O3}):} \texttt{Polaron-128s} runs in $0.49\,$ms KeyGen / $3.23\,$ms Sign / $2.60\,$ms Verify; \texttt{Ed25519+Polaron-128s} runs in $0.76\,$ms / $5.33\,$ms / $3.00\,$ms ($4.82\,$ms Sign / $3.18\,$ms Verify in Go \texttt{crypto.Signer}; $133\,$KB zero-libc freestanding WebAssembly module).
+\end{itemize}
+
+\section{Open Research Track: Aperiodic Quasicrystal Coupling Tensors}
+A natural condensed-matter question is whether replacing pseudorandom tensors $(H, J)$ with compact \emph{aperiodic quasicrystal} coupling tensors (Fibonacci / Penrose / Ammann--Beenker cut-and-project lattices~\cite{shechtman1984quasicrystal}) preserves MQ hardness while avoiding large XOF expansion. Table~\ref{tab:qc} reports our exact empirical cryptanalysis (\texttt{research/quasicrystal.py}).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{$\Fp$ ($n=16$ rank; $D=3,n=5$ Mac.)} & \multicolumn{3}{c}{$\Ft$ ($n=24$ rank; $D=3,n=8$ Mac.)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Crystal Family & PAPR & MinRank & Mac.\ Rank & PAPR & MinRank & Mac.\ Rank \\
+\midrule
+\texttt{unstructured} (baseline) & 4.37 & 16 / 16 & 30 / 30 & 6.89 & 22 / 24 & 72 / 72 \\
+\texttt{periodic\_circulant} & 6.44 & 15 / 16 & 30 / 30 & \textbf{12.02} & 18 / 24 & \textbf{66 / 72} \\
+\texttt{quasicrystal\_linear} & 4.32 & \textbf{3 / 16} & 30 / 30 & 4.47 & \textbf{6 / 24} & 72 / 72 \\
+\texttt{quasicrystal\_lifted} & 6.24 & 15 / 16 & 30 / 30 & 4.09 & 22 / 24 & 72 / 72 \\
+\bottomrule
+\end{tabular}
+\caption{Empirical spectral (DFT PAPR), bilinear MinRank, and exact degree-3 Macaulay rank audit across four crystal coupling families.}
+\label{tab:qc}
+\end{table}
+
+\paragraph{Key Scientific Takeaways.}
+First, periodic circulant crystals fail immediately: over $\Ft$ they exhibit strong Bragg diffraction ($\mathrm{PAPR}=12.02$) and drop $6$ linear syzygies in the degree-3 Macaulay matrix ($66/72$). Second, \emph{aperiodicity alone is insufficient}: separable cut-and-project linear quasicrystals suffer catastrophic MinRank collapse (exact Hessian rank $3/16$ over $\Fp$, $6/24$ over $\Ft$). Third, combining Fibonacci cut-and-project indexing with a local 3-round ARX nonlinear defect lift (\texttt{quasicrystal\_lifted}) restores flat spectra, full bilinear rank, and exact semi-regular Macaulay rank ($30/30$ and $72/72$). Conservatively, \texttt{Polaron-128f/s} retain full unstructured \texttt{SHAKE256}/\texttt{AES-CTR} expansion in production, while \texttt{quasicrystal\_lifted} instances are published in \texttt{/challenges/} Track~C to invite independent cryptanalysis.
+
+\section{Conclusion}
+Polaron demonstrates that non-lattice MQ + VOLEitH signatures can achieve compact $64$--$96\,$B public keys, sub-5\,ms signing, verified zero-leak constant-time execution, and first-class multi-language bindings (C99, Rust, Python, WebAssembly, Go, PQClean, OpenSSL~3.0). We invite the cryptographic community to analyze both the conservative unstructured tracks and the open lifted-quasicrystal track via our reproducible \texttt{/challenges/} suite.
+
+\bibliographystyle{alpha}
+\bibliography{references}
+\end{document}

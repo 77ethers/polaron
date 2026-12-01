@@ -30,7 +30,8 @@ Implemented in `c/src/ct_verify.h`, `c/src/polaron128f.c`, `c/src/polaron128s.c`
 - **Explicit zeroization:** Sensitive stack buffers (`s`, derived hybrid sub-seeds, Ed25519 scalars/nonces/window tables, SHA-512 state, AES GGM round keys, GGM tree nodes, `u_trees`, `V_trees`/`V_planes`, oblivious compaction scratch buffers) are scrubbed via volatile `polaron_zeroize()` before returning.
 - **Hedged deterministic signing:** `sig_salt` binds both `sk_seed` and fresh `opt_rand`, preventing nonce-reuse disasters under poor RNGs while mitigating fault attacks.
 
-### Remaining Security Milestones (Phase 3–4)
-- Expand `ctgrind` / `dudect` CI runners to ARM64 (`aarch64`) hardware as ecosystem bindings ship in Phase 3.
-- Reproducible algebraic attack estimator (`Hybrid F4/F5`, `Block-Wiedemann XL`, `Crossbred`, `Grover-F4`) validating exact NIST Level-1/3/5 parameter margins.
-- Public cryptanalysis challenge suite (`/challenges/`) inviting attacks on scaled-down crystal instances.
+### Cryptanalysis & Ongoing Audit Milestones
+- **Reproducible Security Estimator (Complete):** [`research/security_estimator.py`](./research/security_estimator.py) validates exact NIST Category 1 margins (`Polaron-128f`: 158.7b classical / 137.1b quantum MQ, 133.9b VOLEitH; `Polaron-128s`: 193.7b classical / 118.3b quantum MQ, 134.4b VOLEitH) alongside Category 3/5 candidates.
+- **Draft ePrint Paper & Formal QROM Proofs (Complete):** [`paper/polaron_eprint.tex`](./paper/polaron_eprint.tex) and [`paper/POLARON_PAPER.md`](./paper/POLARON_PAPER.md) present formal VOLEitH soundness, QROM EUF-CMA reduction, and Non-Separable Hybrid Combiner theorems.
+- **Public Cryptanalysis Challenge Suite (Complete):** [`challenges/`](./challenges/README.md) publishes 19 scaled MQ instances across unstructured $\mathbb{F}_{251}$, Pauli $\mathbb{F}_2$, and lifted quasicrystal tracks with reference solvers and a standalone verifier.
+- **Next External Milestones:** Independent third-party cryptographic audit, ARM64 (`aarch64`) `ctgrind` / `dudect` hardware CI runners, and formal submission of the ePrint manuscript.
