@@ -9,5 +9,7 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 links = "polaron"
+readme = "README.md"
+include = ["Cargo.toml", "README.md", "build.rs", "src/**/*", "vendor/c/**/*"]
 
 [dependencies]

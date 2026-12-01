@@ -74,10 +74,17 @@ fn main() {
     println!("cargo:rerun-if-env-changed=POLARON_NO_SIMD");
 
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let c_root = manifest_dir
-        .join("../../../c")
-        .canonicalize()
-        .expect("failed to locate Polaron C core at ../../../c");
+    let vendored = manifest_dir.join("vendor/c");
+    let c_root = if vendored.join("include/polaron.h").exists() {
+        vendored
+            .canonicalize()
+            .expect("failed to canonicalize vendored C core")
+    } else {
+        manifest_dir
+            .join("../../../c")
+            .canonicalize()
+            .expect("failed to locate Polaron C core at vendor/c or ../../../c")
+    };
 
     println!(
         "cargo:rerun-if-changed={}",

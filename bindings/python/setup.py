@@ -11,7 +11,8 @@ from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
 
 HERE = Path(__file__).resolve().parent
-C_ROOT = (HERE / ".." / ".." / "c").resolve()
+_VENDOR_C = HERE / "vendor" / "c"
+C_ROOT = _VENDOR_C.resolve() if (_VENDOR_C / "include" / "polaron.h").exists() else (HERE / ".." / ".." / "c").resolve()
 
 PORTABLE_SRCS = [
     "cpu_features.c",

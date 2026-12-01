@@ -2,7 +2,7 @@ name: Polaron CI
 
 on:
   push:
-    branches: [ main, "phase*" ]
+    branches: [ main, "phase*", "release-*" ]
   pull_request:
     branches: [ main ]
 
@@ -70,7 +70,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Test Rust no_std, RustCrypto signature traits, and portable fallback
+      - name: Verify standalone C vendor parity
+        run: python3 scripts/sync_vendor.py --check
+
+      - name: Test Rust no_std, RustCrypto signature traits, portable fallback, and crates.io packaging
         working-directory: bindings/rust
         run: |
           rustc --version
@@ -78,6 +81,7 @@ jobs:
           RUSTFLAGS="-D warnings" cargo check --no-default-features --features "signature,rand_core"
           RUSTFLAGS="-D warnings" cargo test --all-features
           POLARON_NO_SIMD=1 cargo test --all-features
+          cargo package --workspace
 
   bindings-python:
     runs-on: ubuntu-latest
@@ -90,12 +94,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build polaron-pqc native wheel and run KAT & GIL concurrency tests
+      - name: Build polaron-pqc wheel + standalone sdist and run KAT & GIL concurrency tests
         working-directory: bindings/python
         run: |
           python3 -m pip install --upgrade pip setuptools wheel
+          python3 setup.py sdist
+          cp dist/*.tar.gz /tmp/polaron_pqc_sdist.tar.gz
+          (cd /tmp && python3 -m pip install --no-build-isolation --no-deps /tmp/polaron_pqc_sdist.tar.gz && python3 -c "import polaron_pqc; pk, sk = polaron_pqc.keygen(); sig = polaron_pqc.sign(sk, b'ci sdist'); assert polaron_pqc.verify(pk, b'ci sdist', sig)")
           python3 -m pip wheel --no-build-isolation --no-deps -w dist .
-          python3 -m pip install --no-build-isolation --no-deps dist/*.whl
+          python3 -m pip install --no-build-isolation --no-deps --force-reinstall dist/*.whl
           python3 -m unittest discover -s tests -v
 
   bindings-wasm:
@@ -114,8 +121,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld
 
-      - name: Build freestanding polaron.wasm and run Node.js KAT tests
-        run: make -C bindings/wasm test
+      - name: Build freestanding polaron.wasm, run Node.js KAT tests, and verify npm pack
+        run: |
+          make -C bindings/wasm test
+          (cd bindings/wasm && npm pack --dry-run)
 
   bindings-go:
     runs-on: ubuntu-latest
@@ -128,8 +137,11 @@ jobs:
         with:
           go-version: "1.24"
 
-      - name: Build libpolaron and test Go crypto.Signer bindings (-race)
-        run: make -C bindings/go test
+      - name: Test zero-Makefile Go crypto.Signer bindings (-race, gcc + clang)
+        working-directory: bindings/go
+        run: |
+          CC=gcc go test -v -race ./...
+          CC=clang go test -v -race ./...
 
   bindings-c-packaging:
     runs-on: ubuntu-latest
