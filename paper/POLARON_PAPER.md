@@ -1,12 +1,12 @@
 # Polaron: Non-Lattice Post-Quantum Signatures from Unstructured MQ + VOLE-in-the-Head with Verified Constant-Time C99 and Pure-Kernel Lean 4 Proofs
 
-> **Technical Manuscript (`v0.3`, December 2026)** — Author: **Ekansh Srivastva** (Independent Researcher). LaTeX ePrint source in [`polaron_eprint.tex`](./polaron_eprint.tex), compiled PDF in [`polaron_eprint.pdf`](./polaron_eprint.pdf), BibTeX bibliography in [`references.bib`](./references.bib).
+> **Technical Manuscript (`v0.3`, December 2026).** Author: **Ekansh Srivastva** (Independent Researcher, `ekansh@duck.com`). LaTeX ePrint source in [`polaron_eprint.tex`](./polaron_eprint.tex), compiled PDF in [`polaron_eprint.pdf`](./polaron_eprint.pdf), BibTeX bibliography in [`references.bib`](./references.bib).
 
 ---
 
 ## Abstract
 
-**Polaron** is a family of trapdoor-free, non-lattice post-quantum digital signatures instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via **VOLE-in-the-Head (VOLEitH)** (same foundational family as NIST Additional Digital Signature Schemes Round 3 finalist MQOM, NIST IR 8610), with an open research track studying aperiodic quasicrystal coupling tensors. Polaron specifies two conservative NIST Category 1 profiles — **`Polaron-128f`** ($\mathbb{F}_{251}$, `88 B PK`, `4,363 B Sig`, pure FIPS-202) and **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$, `64 B PK`, `3,955 B Sig`, fixed-key AES-128 MMO PRG) — alongside built-in non-separable **`Ed25519 + Polaron`** hybrid composites (`96–120 B PK`, `4,019–4,427 B Sig`).
+**Polaron** is a family of trapdoor-free, non-lattice post-quantum digital signatures instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via **VOLE-in-the-Head (VOLEitH)** (same foundational family as NIST Additional Digital Signature Schemes Round 3 finalist MQOM, NIST IR 8610), with an open research track studying aperiodic quasicrystal coupling tensors. Polaron specifies two conservative NIST Category 1 profiles: **`Polaron-128f`** ($\mathbb{F}_{251}$, `88 B PK`, `4,363 B Sig`, pure FIPS-202) and **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$, `64 B PK`, `3,955 B Sig`, fixed-key AES-128 MMO PRG). It also defines built-in non-separable **`Ed25519 + Polaron`** hybrid composites (`96–120 B PK`, `4,019–4,427 B Sig`).
 
 We provide formal EUF-CMA security reductions in the **ROM** and **QROM**, a **Non-Separable Hybrid Combiner Theorem**, reproducible classical and quantum security estimates across NIST Categories 1, 3, and 5 ([`../research/security_estimator.py`](../research/security_estimator.py)), **20 machine-checked Lean 4 + Mathlib theorems** verified in CI with zero `sorry` and zero `native_decide` ([`../formal/`](../formal/README.md)), verified zero-leak constant-time C99 + SIMD engineering (`ctgrind` `0 errors / 0 contexts` and `dudect` $\max|t| \le 2.59$), and an empirical spectral/MinRank/Macaulay cryptanalysis of **aperiodic quasicrystal coupling tensors** ([`../research/quasicrystal.py`](../research/quasicrystal.py)).
 
@@ -39,21 +39,21 @@ $$Q_k(\mathbf{Q}) + \Delta\, H_k \mathbf{Q} - \Delta^2 v_k = Q_k(\mathbf{V}) + \
 
 ## 2. Formal Security Theorems (ROM, QROM & Hybrid Combiner)
 
-### Theorem 1 — VOLEitH One-Shot Soundness & HVZK
+### Theorem 1: VOLEitH One-Shot Soundness & HVZK
 In the Random Oracle Model, the 5-pass Polaron VOLEitH proof for $\mathcal{R} = \{((H, J, \mathbf{v}), \mathbf{s}) : G(\mathbf{s}) = \mathbf{v}\}$ has perfect completeness, HVZK simulatability (under GGM PRG security and leaf commitment hiding), and one-shot soundness error bounded by:
 
 $$\epsilon_{\text{1-shot}} \le \frac{1}{q^{\text{PAD}}} + \frac{1}{|\mathbb{K}|} + \frac{2}{M^\tau}$$
 
 giving $\epsilon_{\text{1-shot}} < 59 / 2^{139} < 2^{-133.85}$ (`Polaron-128f`, 133.86 bits) and $\epsilon_{\text{1-shot}} = 769 / 2^{144} < 2^{-134}$ (`Polaron-128s`, 134.41 bits).
 
-### Theorem 2 — QROM EUF-CMA Reduction
+### Theorem 2: QROM EUF-CMA Reduction
 Applying the Don–Fehr–Majenz–Schaffner measure-and-reprogram Fiat–Shamir transform (CRYPTO 2019 / EUROCRYPT 2022) and the VOLEitH QROM security theorem of Baum et al. (CRYPTO 2023), for any QPT adversary making $q_H$ quantum random oracle queries and $q_S$ classical signing queries:
 
 $$\text{Adv}^{\text{EUF-CMA}}_{\text{Polaron}}(\mathcal{A}) \le \text{Adv}^{\text{MQ}}_{q,n,m}(\mathcal{B}) + q_S \cdot \text{Adv}^{\text{HVZK}} + O\!\left(q_H^2 \cdot \epsilon_{\text{1-shot}}\right) + \text{negl}(\lambda).$$
 
 Quantum Grover grinding against the Fiat–Shamir transcript requires $\Omega(\epsilon_{\text{1-shot}}^{-1/2}) \ge 2^{66.9}$ quantum oracle queries, exceeding NIST Category 1's $2^{64}$ AES-128 Grover query benchmark.
 
-### Theorem 3 — Non-Separable Hybrid Combiner Security
+### Theorem 3: Non-Separable Hybrid Combiner Security
 For `Ed25519 + Polaron-128{f,s}`, binding $M' = \text{DOM}_{30} \parallel \text{pk}_{\text{ed}} \parallel \text{pk}_{\text{pq}} \parallel \text{SHA3-256}(\texttt{"POLARON-HYBRID-MSG"} \parallel M)$ inside both component signatures achieves:
 
 $$\text{Adv}^{\text{EUF-CMA}}_{\text{Hybrid}}(\mathcal{A}) \le \min\!\bigl(\text{Adv}^{\text{SUF-CMA}}_{\text{Ed25519}}(\mathcal{B}_1),\; \text{Adv}^{\text{EUF-CMA}}_{\text{Polaron}}(\mathcal{B}_2)\bigr) + \text{Adv}^{\text{CR}}_{\text{SHA3-256}}(\mathcal{B}_3) + \text{Adv}^{\text{PRF}}_{\text{SHAKE256}}(\mathcal{B}_4).$$
