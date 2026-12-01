@@ -36,6 +36,14 @@ build/
 # Lean 4 / Lake
 formal/.lake/
 
+# Playground assembled WASM bundle & LaTeX scratch files
+playground/wasm/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+
 # OS / Editor
 .DS_Store
 .vscode/

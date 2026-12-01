@@ -1,0 +1,57 @@
+name: Deploy Polaron WASM Playground to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'playground/**'
+      - 'bindings/wasm/**'
+      - 'c/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install clang & lld (wasm-ld)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Build freestanding polaron.wasm from C99 sources
+        run: make -C bindings/wasm all
+
+      - name: Assemble GitHub Pages bundle
+        run: |
+          mkdir -p _site/wasm
+          cp playground/index.html playground/styles.css playground/app.js _site/
+          cp bindings/wasm/src/index.mjs _site/wasm/index.mjs
+          cp bindings/wasm/dist/polaron.wasm _site/wasm/polaron.wasm
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

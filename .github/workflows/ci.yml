@@ -121,10 +121,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld
 
-      - name: Build freestanding polaron.wasm, run Node.js KAT tests, and verify npm pack
+      - name: Build freestanding polaron.wasm, run Node.js KAT tests, verify npm pack & playground bundle
         run: |
           make -C bindings/wasm test
           (cd bindings/wasm && npm pack --dry-run)
+          node --check playground/app.js
+          make -C playground build
 
   bindings-go:
     runs-on: ubuntu-latest

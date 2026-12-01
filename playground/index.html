@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Polaron — Live Post-Quantum WebAssembly Workbench</title>
+  <meta name="description" content="Run Polaron non-lattice post-quantum signatures (Polaron-128f, Polaron-128s, and Ed25519+Polaron hybrids) live in your browser via a 133 KB zero-libc WebAssembly binary." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <div>
+          <div class="brand-name">Polaron</div>
+          <div class="brand-sub">Non-Lattice MQ + VOLEitH Signatures · v0.3-experimental</div>
+        </div>
+      </div>
+      <nav class="header-links" aria-label="Project links">
+        <a href="https://github.com/77ethers/polaron" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/77ethers/polaron/blob/main/paper/polaron_eprint.pdf" target="_blank" rel="noopener">Paper (PDF)</a>
+        <a href="https://github.com/77ethers/polaron/tree/main/formal" target="_blank" rel="noopener">Lean 4 Proofs</a>
+        <a href="https://github.com/77ethers/polaron/tree/main/challenges" target="_blank" rel="noopener">Challenges</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="hero">
+      <h1>Live WebAssembly Signature Workbench</h1>
+      <p class="hero-lead">
+        Runs the freestanding <strong>133 KB zero-libc C99 <code>polaron.wasm</code></strong> directly inside your browser using Web Crypto CSPRNG. Keys and signatures never leave this tab.
+      </p>
+      <div class="wasm-status-bar" id="wasm-status-bar" role="status" aria-live="polite">
+        <span class="status-indicator" id="wasm-indicator"></span>
+        <span id="wasm-status-text">Initializing polaron.wasm…</span>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="profile-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="profile-heading">1. Select Profile</h2>
+          <p class="muted">Compare conservative non-lattice profiles and non-separable Ed25519 hybrid composites.</p>
+        </div>
+      </div>
+
+      <div class="profile-tabs" role="tablist" aria-label="Polaron parameter profiles">
+        <button class="profile-tab active" role="tab" aria-selected="true" data-profile="hybrid128s" id="tab-hybrid128s">
+          <span class="tab-title">Ed25519 + Polaron-128s</span>
+          <span class="tab-meta">96 B PK · 4,019 B Sig · Hybrid Default</span>
+        </button>
+        <button class="profile-tab" role="tab" aria-selected="false" data-profile="hybrid128f" id="tab-hybrid128f">
+          <span class="tab-title">Ed25519 + Polaron-128f</span>
+          <span class="tab-meta">120 B PK · 4,427 B Sig · Pure FIPS-202</span>
+        </button>
+        <button class="profile-tab" role="tab" aria-selected="false" data-profile="polaron128s" id="tab-polaron128s">
+          <span class="tab-title">Polaron-128s</span>
+          <span class="tab-meta">64 B PK · 3,955 B Sig · Pauli F₂ / GF(2¹³⁶)</span>
+        </button>
+        <button class="profile-tab" role="tab" aria-selected="false" data-profile="polaron128f" id="tab-polaron128f">
+          <span class="tab-title">Polaron-128f</span>
+          <span class="tab-meta">88 B PK · 4,363 B Sig · F₂₅₁¹⁷</span>
+        </button>
+      </div>
+
+      <div class="spec-grid" id="spec-grid">
+        <div class="spec-cell">
+          <span class="spec-label">Secret Seed</span>
+          <span class="spec-val mono" id="spec-sk">32 B</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-label">Public Key</span>
+          <span class="spec-val mono" id="spec-pk">96 B</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-label">Signature</span>
+          <span class="spec-val mono" id="spec-sig">4,019 B</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-label">VOLEitH Soundness</span>
+          <span class="spec-val mono" id="spec-sound">Ed25519 + 134.4 bits</span>
+        </div>
+        <div class="spec-cell">
+          <span class="spec-label">Algebraic Base</span>
+          <span class="spec-val mono" id="spec-field">F₂ / GF(2¹³⁶) + Ed25519</span>
+        </div>
+      </div>
+
+      <div class="comparison-block">
+        <div class="comparison-title">NIST Category 1 Size Comparison (Bytes — Shorter Is Smaller)</div>
+        <div class="comparison-grid">
+          <div>
+            <div class="comp-subhead">Public Key Size</div>
+            <div id="pk-bars" class="bar-stack"></div>
+          </div>
+          <div>
+            <div class="comp-subhead">Signature Size</div>
+            <div id="sig-bars" class="bar-stack"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="workbench-grid">
+      <section class="panel" aria-labelledby="keygen-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="keygen-heading">2. Key Generation</h2>
+            <p class="muted">Expand a 32-byte seed into a deterministic keypair.</p>
+          </div>
+          <span class="timing-readout mono" id="keygen-time">—</span>
+        </div>
+
+        <label class="field-label" for="seed-input">32-Byte Master Seed (64 hex chars)</label>
+        <div class="input-row">
+          <input id="seed-input" class="mono-input" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-keygen-random" type="button">Generate Random Keypair</button>
+          <button class="btn btn-secondary" id="btn-keygen-seed" type="button">Derive from Seed</button>
+          <button class="btn btn-ghost" id="btn-load-kat" type="button">Load SPEC KAT #1</button>
+        </div>
+
+        <div class="artifact-box">
+          <div class="artifact-head">
+            <span class="field-label">Public Key (<span id="pk-byte-count">0</span> B)</span>
+            <button class="copy-btn" data-copy="pk-output" type="button">Copy Hex</button>
+          </div>
+          <div class="hex-box mono" id="pk-output">—</div>
+          <div class="anatomy-note" id="pk-anatomy"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="sign-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="sign-heading">3. Sign Message</h2>
+            <p class="muted">Hedged signing binds fresh CSPRNG entropy into the signature salt.</p>
+          </div>
+          <span class="timing-readout mono" id="sign-time">—</span>
+        </div>
+
+        <div class="artifact-head">
+          <label class="field-label" for="msg-input">Message (UTF-8)</label>
+          <span class="muted mono" id="msg-byte-count">0 B</span>
+        </div>
+        <textarea id="msg-input" class="text-input" rows="3">Ed25519 + Polaron Hybrid Composite: Classical + Post-Quantum Security</textarea>
+
+        <div class="controls-inline">
+          <label class="toggle-label">
+            <input type="checkbox" id="chk-deterministic" />
+            <span>Deterministic mode (zero opt_rand, matches SPEC KATs)</span>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-sign" type="button">Sign Message</button>
+          <button class="btn btn-ghost" id="btn-copy-sig" type="button" disabled>Copy Full Signature</button>
+        </div>
+
+        <div class="artifact-box">
+          <div class="artifact-head">
+            <span class="field-label">Signature (<span id="sig-byte-count">0</span> B)</span>
+            <span class="muted mono" id="sig-sha256">SHA-256: —</span>
+          </div>
+          <div class="hex-box hex-box-tall mono" id="sig-output">—</div>
+          <div class="anatomy-note" id="sig-anatomy"></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="verify-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="verify-heading">4. Verify &amp; Tamper-Resistance Lab</h2>
+          <p class="muted">Test bit-level signature integrity, message binding, and non-separable public-key binding live.</p>
+        </div>
+        <span class="timing-readout mono" id="verify-time">—</span>
+      </div>
+
+      <div class="verify-banner verify-idle" id="verify-banner" role="status" aria-live="polite">
+        <div class="verify-state" id="verify-state">Awaiting signature</div>
+        <div class="verify-detail" id="verify-detail">Generate a keypair and sign a message above to run live verification.</div>
+      </div>
+
+      <div class="btn-row tamper-row">
+        <button class="btn btn-primary" id="btn-verify" type="button" disabled>Verify Signature</button>
+        <button class="btn btn-danger" id="btn-flip-sig" type="button" disabled>Flip 1 Bit in Signature</button>
+        <button class="btn btn-danger" id="btn-flip-msg" type="button" disabled>Mutate Message</button>
+        <button class="btn btn-danger" id="btn-swap-pk" type="button" disabled>Swap Public Key</button>
+        <button class="btn btn-secondary" id="btn-restore" type="button" disabled>Restore Original</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="kat-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="kat-heading">5. In-Browser Normative KAT Self-Test</h2>
+          <p class="muted">Recomputes deterministic <code>SPEC.md</code> Known Answer Test vectors across all 4 profiles inside WebAssembly and compares SHA-256 digests against <code>test_vectors/*.json</code>.</p>
+        </div>
+        <button class="btn btn-primary" id="btn-run-kats" type="button">Run All 4 KAT Vectors</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="kat-table">
+          <thead>
+            <tr>
+              <th>Profile</th>
+              <th>PK Match</th>
+              <th>Signature SHA-256 Match</th>
+              <th>Verify</th>
+              <th>Total Time (WASM)</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="kat-tbody">
+            <tr>
+              <td colspan="6" class="muted">Click "Run All 4 KAT Vectors" to verify bit-for-bit parity with the Python reference and C99 SIMD suite.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="assurance-strip" aria-label="Verification guarantees">
+      <div class="assurance-item">
+        <div class="assurance-kicker">Machine-Verified Proofs</div>
+        <div class="assurance-val">20 Lean 4 theorems</div>
+        <p>Zero <code>sorry</code>, zero <code>native_decide</code>. Includes pure-kernel degree-136 GF(2¹³⁶) irreducibility and exhaustive 2³² Barrett verification.</p>
+      </div>
+      <div class="assurance-item">
+        <div class="assurance-kicker">Side-Channel CI</div>
+        <div class="assurance-val">0 Valgrind ctgrind leaks</div>
+        <p>Verified under <code>gcc -O3</code> and <code>clang -O3</code> across SIMD and portable paths, paired with <code>dudect</code> Welch's t-test CI (max |t| ≤ 2.59).</p>
+      </div>
+      <div class="assurance-item">
+        <div class="assurance-kicker">Public Cryptanalysis</div>
+        <div class="assurance-val">19 open challenges</div>
+        <p>Scaled MQ instances across unstructured F₂₅₁, Pauli F₂, and lifted Fibonacci quasicrystal tensors with a standalone verifier.</p>
+      </div>
+      <div class="assurance-item">
+        <div class="assurance-kicker">Deployment Guidance</div>
+        <div class="assurance-val">Experimental Research</div>
+        <p>Do not deploy standalone in production before independent third-party audit. Prefer the built-in Ed25519 + Polaron hybrid profiles.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Polaron Cryptography · Dual-licensed MIT / Apache-2.0</span>
+      <span>Note: WASM runs portable C99 without AVX2/AES-NI; native x86_64 C99 signs Polaron-128s in ~3.2 ms.</span>
+    </div>
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

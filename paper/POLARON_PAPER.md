@@ -1,14 +1,14 @@
-# Polaron: Non-Lattice Post-Quantum Signatures from Unstructured Polaron-Crystal Quadratic Forms and Verified Constant-Time VOLE-in-the-Head
+# Polaron: Non-Lattice Post-Quantum Signatures from Unstructured MQ + VOLE-in-the-Head with Verified Constant-Time C99 and Pure-Kernel Lean 4 Proofs
 
-> **Draft Technical Paper (`v0.2`)** — LaTeX ePrint source available in [`polaron_eprint.tex`](./polaron_eprint.tex) with BibTeX bibliography in [`references.bib`](./references.bib).
+> **Technical Manuscript (`v0.3`, December 2026)** — Author: **Ekansh Srivastva** (Independent Researcher). LaTeX ePrint source in [`polaron_eprint.tex`](./polaron_eprint.tex), compiled PDF in [`polaron_eprint.pdf`](./polaron_eprint.pdf), BibTeX bibliography in [`references.bib`](./references.bib).
 
 ---
 
 ## Abstract
 
-**Polaron** is a family of trapdoor-free, non-lattice post-quantum digital signatures inspired by anisotropic electron-polaron transport in defect-doped crystals and instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via **VOLE-in-the-Head (VOLEitH)**. Polaron specifies two conservative NIST Category 1 profiles — **`Polaron-128f`** ($\mathbb{F}_{251}$, `88 B PK`, `4,363 B Sig`, pure FIPS-202) and **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$, `64 B PK`, `3,955 B Sig`, fixed-key AES-128 MMO PRG) — alongside built-in non-separable **`Ed25519 + Polaron`** hybrid composites (`96–120 B PK`, `4,019–4,427 B Sig`).
+**Polaron** is a family of trapdoor-free, non-lattice post-quantum digital signatures instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via **VOLE-in-the-Head (VOLEitH)** (same foundational family as NIST Additional Digital Signature Schemes Round 3 finalist MQOM, NIST IR 8610), with an open research track studying aperiodic quasicrystal coupling tensors. Polaron specifies two conservative NIST Category 1 profiles — **`Polaron-128f`** ($\mathbb{F}_{251}$, `88 B PK`, `4,363 B Sig`, pure FIPS-202) and **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$, `64 B PK`, `3,955 B Sig`, fixed-key AES-128 MMO PRG) — alongside built-in non-separable **`Ed25519 + Polaron`** hybrid composites (`96–120 B PK`, `4,019–4,427 B Sig`).
 
-We provide formal EUF-CMA security reductions in the **ROM** and **QROM**, a **Non-Separable Hybrid Combiner Theorem**, reproducible classical and quantum security estimates across NIST Categories 1, 3, and 5 ([`../research/security_estimator.py`](../research/security_estimator.py)), verified zero-leak constant-time C99 + SIMD engineering (`ctgrind` `0 errors / 0 contexts` and `dudect` $\max|t| \le 2.59$), and an empirical spectral/MinRank/Macaulay cryptanalysis of **aperiodic quasicrystal coupling tensors** ([`../research/quasicrystal.py`](../research/quasicrystal.py)).
+We provide formal EUF-CMA security reductions in the **ROM** and **QROM**, a **Non-Separable Hybrid Combiner Theorem**, reproducible classical and quantum security estimates across NIST Categories 1, 3, and 5 ([`../research/security_estimator.py`](../research/security_estimator.py)), **20 machine-checked Lean 4 + Mathlib theorems** verified in CI with zero `sorry` and zero `native_decide` ([`../formal/`](../formal/README.md)), verified zero-leak constant-time C99 + SIMD engineering (`ctgrind` `0 errors / 0 contexts` and `dudect` $\max|t| \le 2.59$), and an empirical spectral/MinRank/Macaulay cryptanalysis of **aperiodic quasicrystal coupling tensors** ([`../research/quasicrystal.py`](../research/quasicrystal.py)).
 
 ---
 
@@ -44,7 +44,7 @@ In the Random Oracle Model, the 5-pass Polaron VOLEitH proof for $\mathcal{R} = 
 
 $$\epsilon_{\text{1-shot}} \le \frac{1}{q^{\text{PAD}}} + \frac{1}{|\mathbb{K}|} + \frac{2}{M^\tau}$$
 
-giving $\epsilon_{\text{1-shot}} \le 2^{-133.86}$ (`Polaron-128f`) and $\epsilon_{\text{1-shot}} \le 2^{-134.41}$ (`Polaron-128s`).
+giving $\epsilon_{\text{1-shot}} < 59 / 2^{139} < 2^{-133.85}$ (`Polaron-128f`, 133.86 bits) and $\epsilon_{\text{1-shot}} = 769 / 2^{144} < 2^{-134}$ (`Polaron-128s`, 134.41 bits).
 
 ### Theorem 2 — QROM EUF-CMA Reduction
 Applying the Don–Fehr–Majenz–Schaffner measure-and-reprogram Fiat–Shamir transform (CRYPTO 2019 / EUROCRYPT 2022) and the VOLEitH QROM security theorem of Baum et al. (CRYPTO 2023), for any QPT adversary making $q_H$ quantum random oracle queries and $q_S$ classical signing queries:
@@ -68,7 +68,21 @@ $$\text{Adv}^{\text{EUF-CMA}}_{\text{Hybrid}}(\mathcal{A}) \le \min\!\bigl(\text
 
 ---
 
-## 4. Empirical Cryptanalysis of Aperiodic Quasicrystal Tensors
+## 4. Machine-Checked Formal Verification in Lean 4 (`formal/`)
+
+All 20 headline theorems in [`../formal/PolaronFormal/`](../formal/README.md) compile under Lean 4 (`v4.36.0`) + Mathlib with **0 errors, 0 warnings, 0 `sorry`, and 0 `native_decide`**, enforced on every CI run by [`../formal/scripts/PrintAxioms.lean`](../formal/scripts/PrintAxioms.lean) (`Lean.collectAxioms` asserts strictly `[propext, Classical.choice, Quot.sound]`):
+
+| Module | Machine-Checked Results |
+|---|---|
+| `Barrett.lean` | Exact bit-level correctness of `ct_mod251_u32` across all $2^{32}$ `UInt32` inputs, `ct_add251`, `ct_sub251`, and accumulator no-overflow bounds (pure Lean 4 core, zero external imports). |
+| `VoleCompleteness.lean` | Polar bilinear identity and VOLEitH completeness over any `CommRing R` plus `CharP R 2` XOR specialization. |
+| `VoleSoundness.lean` | Exact $|K|^{m-1}$ linear-combination zero count, degree-2 root bound ($\le 2$), and exact rational union bounds (`128f < 59/2^139`, `128s = 769/2^144 < 1/2^134`). |
+| `HybridCombiner.lean` | Domain/PK transcript separation, exact EUF-CMA reduction, and $\Pr[\text{Forge}_{\text{hyb}}] \le \min(\Pr[\text{Forge}_{\text{Ed}}], \Pr[\text{Forge}_{\text{PQ}}]) + \Pr[\text{HashColl}]$. |
+| `Fields.lean` | General Rabin Irreducibility Theorem over `ZMod q` plus pure-kernel irreducibility and cardinality proofs for $X^{17}+X+14 \in \mathbb{F}_{251}[X]$ ($251^{17}$) and $X^{136}+X^5+X^3+X^2+1 \in \mathbb{F}_2[X]$ ($2^{136}$) via single-pass `List Bool` Frobenius checkpoints and Base-512 Kronecker uniqueness. |
+
+---
+
+## 5. Empirical Cryptanalysis of Aperiodic Quasicrystal Tensors
 
 From [`../research/quasicrystal.py`](../research/quasicrystal.py):
 
