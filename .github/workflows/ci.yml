@@ -187,3 +187,21 @@ jobs:
         run: |
           python3 challenges/generate_challenges.py --check
           python3 challenges/baseline_solvers.py
+
+  formal-lean4:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan (Lean 4 toolchain manager)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Mathlib cache, build PolaronFormal, and enforce zero-sorry/standard-axioms audit
+        working-directory: formal
+        run: |
+          lake exe cache get
+          lake build
+          lake env lean scripts/PrintAxioms.lean
