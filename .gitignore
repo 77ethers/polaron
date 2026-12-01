@@ -18,9 +18,12 @@ bindings/openssl3/test_evp
 bindings/rust/target/
 bindings/rust/Cargo.lock
 
-# WebAssembly
+# WebAssembly & Release Staging
 bindings/wasm/dist/
 bindings/wasm/build/
+bindings/wasm/*.tgz
+release_assets/
+release_stage/
 
 # Python
 __pycache__/

@@ -1,0 +1,4 @@
+include README.md pyproject.toml setup.py MANIFEST.in
+recursive-include src *.c *.py py.typed
+recursive-include vendor/c/include *.h
+recursive-include vendor/c/src *.c *.h

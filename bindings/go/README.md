@@ -2,11 +2,13 @@
 
 Zero-dependency Go package wrapping the constant-time C99 + x86_64 SIMD `libpolaron` core and implementing Go's standard library [`crypto.Signer`](https://pkg.go.dev/crypto#Signer) interface for all four Polaron profiles (`Polaron128f`, `Polaron128s`, `Hybrid128f`, `Hybrid128s`).
 
-## Build & Test
+## Install & Test (Zero Makefile Needed)
 
 ```bash
-make -C bindings/go test
-make -C bindings/go bench
+go get github.com/77ethers/polaron/bindings/go/polaron@v0.2.0
+
+# Or run tests directly in this directory (auto-enables runtime AVX2/AES-NI/PCLMULQDQ on amd64):
+go test -v -race ./...
 ```
 
 ## Quickstart

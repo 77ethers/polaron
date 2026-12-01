@@ -1,0 +1,127 @@
+name: Polaron Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package (e.g. v0.2.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install clang & lld (wasm-ld)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Verify vendor parity
+        run: python3 scripts/sync_vendor.py --check
+
+      - name: Build Python sdist and Linux x86_64 wheel
+        working-directory: bindings/python
+        run: |
+          python3 -m pip install --upgrade pip setuptools wheel
+          python3 setup.py sdist
+          python3 -m pip wheel --no-build-isolation --no-deps -w dist .
+
+      - name: Build & pack freestanding @polaron-pqc/wasm npm tarball
+        run: |
+          make -C bindings/wasm test
+          (cd bindings/wasm && npm pack)
+
+      - name: Package Rust crates (polaron-sys & polaron-pqc)
+        working-directory: bindings/rust
+        run: cargo package --workspace
+
+      - name: Export & archive self-contained PQClean clean directories
+        run: |
+          mkdir -p release_stage/pqclean
+          python3 bindings/pqclean/export_pqclean.py --out release_stage/pqclean --verify
+          tar -czf release_stage/polaron-pqclean.tar.gz -C release_stage/pqclean crypto_sign
+
+      - name: Assemble release assets & SHA256SUMS.txt
+        run: |
+          mkdir -p release_assets
+          cp bindings/python/dist/*.tar.gz release_assets/
+          cp bindings/python/dist/*.whl release_assets/
+          cp bindings/wasm/*.tgz release_assets/
+          cp bindings/rust/target/package/*.crate release_assets/
+          cp release_stage/polaron-pqclean.tar.gz release_assets/
+          (cd release_assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release_assets/
+
+      - name: Upload artifacts to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release_assets/* --clobber
+          else
+            gh release create "$TAG" release_assets/* \
+              --title "Polaron $TAG (Experimental)" \
+              --generate-notes
+          fi
+
+      - name: Optional publish to PyPI (when PYPI_API_TOKEN secret is set)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ -n "$TWINE_PASSWORD" ]; then
+            python3 -m pip install --upgrade twine
+            twine upload release_assets/polaron_pqc-*.tar.gz release_assets/polaron_pqc-*.whl
+          else
+            echo "PYPI_API_TOKEN not configured; skipping PyPI upload."
+          fi
+
+      - name: Optional publish to crates.io (when CARGO_REGISTRY_TOKEN secret is set)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: bindings/rust
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$CARGO_REGISTRY_TOKEN" ]; then
+            cargo publish -p polaron-sys
+            sleep 15
+            cargo publish -p polaron-pqc
+          else
+            echo "CARGO_REGISTRY_TOKEN not configured; skipping crates.io publish."
+          fi
+
+      - name: Optional publish to npm (when NPM_TOKEN secret is set)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: bindings/wasm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
+            npm publish --access public
+          else
+            echo "NPM_TOKEN not configured; skipping npm publish."
+          fi

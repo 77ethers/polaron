@@ -4,9 +4,9 @@
 package polaron
 
 /*
-#cgo CFLAGS: -I${SRCDIR}/../../../c/include
-#cgo LDFLAGS: ${SRCDIR}/../../../c/libpolaron.a
-#include <polaron.h>
+#cgo CFLAGS: -std=c99 -O3 -I${SRCDIR}/c_core/include -I${SRCDIR}/c_core/src
+#cgo !amd64 CFLAGS: -DPOLARON_NO_SIMD
+#include "polaron.h"
 */
 import "C"
 
