@@ -216,6 +216,7 @@ static void keccak_init_rate(keccak_ctx *ctx, size_t rate) {
 }
 
 static void keccak_absorb_bytes(keccak_ctx *ctx, const uint8_t *in, size_t len) {
+    if (len == 0) return;
     size_t pos = ctx->pos;
     size_t rate = ctx->rate;
 
@@ -309,6 +310,7 @@ void shake256_finalize(keccak_ctx *ctx) {
 }
 
 void shake256_squeeze(uint8_t *out, size_t out_len, keccak_ctx *ctx) {
+    if (out_len == 0) return;
     size_t pos = ctx->pos;
     size_t rate = ctx->rate;
 

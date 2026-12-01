@@ -143,17 +143,19 @@ void polaron_leaf_acc_verify_avx2(
 }
 
 size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t in[136]) {
-    uint8_t val_buf[2][224];
-    uint8_t ok_buf[2][224];
-    uint8_t sh_buf[2][224];
+    if (!in) return 0;
+    /* Max load at stage k=7 (step=128), j=128 is [128+128 .. 128+128+31] = [256..287] < 288. */
+    uint8_t val_buf[2][288];
+    uint8_t ok_buf[2][288];
+    uint8_t sh_buf[2][288];
 
     memcpy(val_buf[0], in, 136U);
-    memset(val_buf[0] + 136U, 0, 224U - 136U);
-    memset(val_buf[1] + 136U, 0, 224U - 136U);
-    memset(ok_buf[0] + 136U,  0, 224U - 136U);
-    memset(ok_buf[1] + 136U,  0, 224U - 136U);
-    memset(sh_buf[0] + 136U,  0, 224U - 136U);
-    memset(sh_buf[1] + 136U,  0, 224U - 136U);
+    memset(val_buf[0] + 136U, 0, 288U - 136U);
+    memset(val_buf[1] + 136U, 0, 288U - 136U);
+    memset(ok_buf[0] + 136U,  0, 288U - 136U);
+    memset(ok_buf[1] + 136U,  0, 288U - 136U);
+    memset(sh_buf[0] + 136U,  0, 288U - 136U);
+    memset(sh_buf[1] + 136U,  0, 288U - 136U);
 
     /* Vectorized 16-byte prefix sum of rejected (>= 251) bytes across 136 bytes. */
     const __m128i v250 = _mm_set1_epi8((char)250);
@@ -175,6 +177,9 @@ size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t 
         p = _mm_add_epi8(p, _mm_slli_si128(p, 8));
         __m128i ex = _mm_slli_si128(p, 1);
         __m128i sh = _mm_add_epi8(ex, _mm_set1_epi8((char)carry));
+        if (c == 8U) {
+            sh = _mm_and_si128(sh, lo8);
+        }
         _mm_storeu_si128((__m128i *)(ok_buf[0] + c * 16U), ok);
         _mm_storeu_si128((__m128i *)(sh_buf[0] + c * 16U), sh);
         if (c < 8U) {
@@ -184,9 +189,9 @@ size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t 
         }
     }
 
-    const unsigned int nstages = (count >= 73U) ? 6U : 7U;
+    /* All 8 radix-2 stages (d = 1, 2, 4, 8, 16, 32, 64, 128) handle 0..136 rejections. */
     unsigned int cur = 0;
-    for (unsigned int k = 0; k < nstages; k++) {
+    for (unsigned int k = 0; k < 8U; k++) {
         size_t step = (size_t)1U << k;
         unsigned int nxt = cur ^ 1U;
         const uint8_t *va = val_buf[cur], *oa = ok_buf[cur], *sa = sh_buf[cur];
@@ -219,7 +224,10 @@ size_t polaron_compact_lt251_136_avx2(uint8_t *out, size_t count, const uint8_t 
         cur = nxt;
     }
 
-    memcpy(out, val_buf[cur], count);
+    if (count > 136U) count = 136U;
+    if (count > 0 && out != NULL) {
+        memcpy(out, val_buf[cur], count);
+    }
     polaron_zeroize(val_buf, sizeof(val_buf));
     polaron_zeroize(ok_buf, sizeof(ok_buf));
     polaron_zeroize(sh_buf, sizeof(sh_buf));

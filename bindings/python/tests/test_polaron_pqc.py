@@ -16,6 +16,25 @@ KAT_DIR = REPO_ROOT / "test_vectors"
 REF_PY_DIR = REPO_ROOT / "reference_py"
 
 
+RE_ED25519_L = bytes([
+    0xED, 0xD3, 0xF5, 0x5C, 0x1A, 0x63, 0x12, 0x58,
+    0xD6, 0x9C, 0xF7, 0xA2, 0xDE, 0xF9, 0xDE, 0x14,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+])
+ALL_SCHEMES = (Polaron128f, Polaron128s, Hybrid128f, Hybrid128s)
+
+
+def _add_ed25519_l_to_s(sig: bytes) -> bytes:
+    buf = bytearray(sig)
+    carry = 0
+    for i in range(32):
+        total = buf[32 + i] + RE_ED25519_L[i] + carry
+        buf[32 + i] = total & 0xFF
+        carry = total >> 8
+    return bytes(buf)
+
+
 class TestPolaronPqcKats(unittest.TestCase):
     def _check_vectors(self, scheme, vectors, check_hybrid_split: bool = False):
         self.assertEqual(len(vectors), 3)
@@ -63,6 +82,11 @@ class TestPolaronPqcKats(unittest.TestCase):
                 pk_bad = bytearray(pk)
                 pk_bad[0] ^= 0x01
                 self.assertFalse(scheme.verify(bytes(pk_bad), msg, sig))
+
+                # Corrupt Polaron PK half only
+                pk_pq_bad = bytearray(pk)
+                pk_pq_bad[40] ^= 0x01
+                self.assertFalse(scheme.verify(bytes(pk_pq_bad), msg, sig))
 
     def test_polaron128f_kats(self):
         data = json.loads((KAT_DIR / "polaron128f_kat.json").read_text())
@@ -137,20 +161,176 @@ class TestPolaronPqcKats(unittest.TestCase):
         with self.assertRaises(ValueError):
             Polaron128s.sign(sk, b"msg", opt_rand=b"\x00" * 32, deterministic=True)
 
+    def test_invalid_lengths_and_types_all_schemes(self):
+        msg = b"length and type boundary checks"
+        bad_types = ("not-bytes", 12345, [1, 2, 3], object())
+
+        for scheme in ALL_SCHEMES:
+            pk, sk = scheme.keygen(seed=bytes(range(32)))
+            sig = scheme.sign(sk, msg, deterministic=True)
+            self.assertTrue(scheme.verify(pk, msg, sig))
+
+            # seed: empty, len-1, len+1 -> ValueError; bad types -> TypeError
+            for bad_seed in (b"", b"\x00" * (scheme.SK_BYTES - 1), b"\x00" * (scheme.SK_BYTES + 1)):
+                with self.assertRaises(ValueError):
+                    scheme.keygen(seed=bad_seed)
+            for bad in bad_types:
+                with self.assertRaises(TypeError):
+                    scheme.keygen(seed=bad)
+
+            # sk: empty, len-1, len+1 -> ValueError; bad types -> TypeError
+            for bad_sk in (b"", b"\x00" * (scheme.SK_BYTES - 1), b"\x00" * (scheme.SK_BYTES + 1)):
+                with self.assertRaises(ValueError):
+                    scheme.sign(bad_sk, msg)
+            for bad in (*bad_types, None):
+                with self.assertRaises(TypeError):
+                    scheme.sign(bad, msg)
+                with self.assertRaises(TypeError):
+                    scheme.sign(sk, bad)
+
+            # opt_rand: empty, len-1, len+1 -> ValueError; bad types -> TypeError
+            for bad_rand in (b"", b"\x00" * 31, b"\x00" * 33):
+                with self.assertRaises(ValueError):
+                    scheme.sign(sk, msg, opt_rand=bad_rand)
+            for bad in bad_types:
+                with self.assertRaises(TypeError):
+                    scheme.sign(sk, msg, opt_rand=bad)
+            with self.assertRaises(ValueError):
+                scheme.sign(sk, msg, opt_rand=b"\x00" * 32, deterministic=True)
+
+            # verify: pk & sig empty, len-1, len+1 -> False cleanly
+            for bad_pk in (b"", pk[:-1], pk + b"\x00"):
+                self.assertFalse(scheme.verify(bad_pk, msg, sig))
+            for bad_sig in (b"", sig[:-1], sig + b"\x00"):
+                self.assertFalse(scheme.verify(pk, msg, bad_sig))
+
+            # verify: bad types -> TypeError
+            for bad in (*bad_types, None):
+                with self.assertRaises(TypeError):
+                    scheme.verify(bad, msg, sig)
+                with self.assertRaises(TypeError):
+                    scheme.verify(pk, bad, sig)
+                with self.assertRaises(TypeError):
+                    scheme.verify(pk, msg, bad)
+
+            # Non-zero-offset memoryview slices across all buffer arguments
+            padded_seed = b"SEED" + sk + b"TAIL"
+            padded_msg = b"MSG" + msg + b"END"
+            padded_rand = b"RND" + bytes(range(32, 64)) + b"XYZ"
+            mv_pk, mv_sk = scheme.keygen(seed=memoryview(padded_seed)[4 : 4 + scheme.SK_BYTES])
+            self.assertEqual(mv_pk, pk)
+            mv_sig = scheme.sign(
+                memoryview(padded_seed)[4 : 4 + scheme.SK_BYTES],
+                memoryview(padded_msg)[3 : 3 + len(msg)],
+                opt_rand=memoryview(padded_rand)[3:35],
+            )
+            padded_pk = b"PK" + mv_pk + b"!"
+            padded_sig = b"SG" + mv_sig + b"!"
+            self.assertTrue(
+                scheme.verify(
+                    memoryview(padded_pk)[2 : 2 + scheme.PK_BYTES],
+                    memoryview(padded_msg)[3 : 3 + len(msg)],
+                    memoryview(padded_sig)[2 : 2 + scheme.SIG_BYTES],
+                )
+            )
+
+    def test_64kib_large_message_all_schemes(self):
+        large = bytes(((i * 37 + 13) & 0xFF) for i in range(65536))
+        tampered = bytearray(large)
+        tampered[32768] ^= 0x01
+        tampered_bytes = bytes(tampered)
+
+        for scheme in ALL_SCHEMES:
+            pk, sk = scheme.keygen()
+            sig = scheme.sign(sk, large)
+            self.assertTrue(scheme.verify(pk, large, sig))
+            self.assertFalse(scheme.verify(pk, tampered_bytes, sig))
+
+    def test_malleability_stripping_and_hybrid_adversarial(self):
+        seed = bytes([0x6B] * 32)
+        msg = b"malleability, canonical encoding, and stripping resistance"
+
+        # Standalone Polaron-128f: non-canonical F_251 byte (253, 251, 255) in sig & PK
+        pk_f, sk_f = Polaron128f.keygen(seed=seed)
+        sig_f = Polaron128f.sign(sk_f, msg, deterministic=True)
+        self.assertTrue(Polaron128f.verify(pk_f, msg, sig_f))
+        for off, val in ((96, 253), (1608, 251), (1626, 255)):
+            bad = bytearray(sig_f)
+            bad[off] = val
+            self.assertFalse(Polaron128f.verify(pk_f, msg, bytes(bad)))
+        bad_pk_f = bytearray(pk_f)
+        bad_pk_f[32] = 253
+        self.assertFalse(Polaron128f.verify(bytes(bad_pk_f), msg, sig_f))
+
+        # Hybrid128f and Hybrid128s adversarial suite
+        for hybrid, standalone, is_128f in (
+            (Hybrid128f, Polaron128f, True),
+            (Hybrid128s, Polaron128s, False),
+        ):
+            pk, sk = hybrid.keygen(seed=seed)
+            sig = hybrid.sign(sk, msg, deterministic=True)
+            self.assertTrue(hybrid.verify(pk, msg, sig))
+
+            # Hybrid PQ PK half tamper (pk[40] ^= 1) & Ed25519 PK half tamper (pk[0] ^= 1)
+            pk_pq_bad = bytearray(pk)
+            pk_pq_bad[40] ^= 0x01
+            self.assertFalse(hybrid.verify(bytes(pk_pq_bad), msg, sig))
+            pk_ed_bad = bytearray(pk)
+            pk_ed_bad[0] ^= 0x01
+            self.assertFalse(hybrid.verify(bytes(pk_ed_bad), msg, sig))
+
+            # Length-stripped signatures rejected
+            self.assertFalse(hybrid.verify(pk, msg, sig[:64]))
+            self.assertFalse(hybrid.verify(pk, msg, sig[64:]))
+
+            # Cryptographic stripping: PQ half must NOT verify under standalone scheme
+            self.assertFalse(standalone.verify(pk[32:], msg, sig[64:]))
+
+            # Standalone signature padded into hybrid slot must NOT verify
+            _, st_sk = standalone.keygen(seed=seed)
+            st_sig = standalone.sign(st_sk, msg, deterministic=True)
+            self.assertFalse(hybrid.verify(pk, msg, b"\x00" * 64 + st_sig))
+
+            # Non-canonical Ed25519 scalar S + L must be rejected
+            self.assertFalse(hybrid.verify(pk, msg, _add_ed25519_l_to_s(sig)))
+
+            # Non-canonical F_251 byte in Hybrid128f PQ sig half & PK half
+            if is_128f:
+                for off, val in ((64 + 96, 253), (64 + 1608, 251), (64 + 1626, 255)):
+                    bad = bytearray(sig)
+                    bad[off] = val
+                    self.assertFalse(hybrid.verify(pk, msg, bytes(bad)))
+                bad_hpk = bytearray(pk)
+                bad_hpk[64] = 253
+                self.assertFalse(hybrid.verify(bytes(bad_hpk), msg, sig))
+
     def test_multithreaded_gil_release(self):
-        schemes = [Polaron128f, Polaron128s, Hybrid128f, Hybrid128s]
+        shared_keys = [sch.keygen(seed=bytes([(i + 1) & 0xFF] * 32)) for i, sch in enumerate(ALL_SCHEMES)]
 
         def worker(idx: int) -> bool:
-            sch = schemes[idx % len(schemes)]
+            s_idx = idx % len(ALL_SCHEMES)
+            sch = ALL_SCHEMES[s_idx]
+            shared_pk, shared_sk = shared_keys[s_idx]
+            msg = f"concurrent worker {idx} on {sch.name}".encode()
+
+            # 1. Shared keypair concurrent sign & verify (+ tamper rejection)
+            shared_sig = sch.sign(shared_sk, msg)
+            if not sch.verify(shared_pk, msg, shared_sig):
+                return False
+            bad = bytearray(shared_sig)
+            bad[-1] ^= 0x01
+            if sch.verify(shared_pk, msg, bytes(bad)):
+                return False
+
+            # 2. Per-worker fresh keygen + sign + verify
             seed = bytes([(idx * 17 + j) & 0xFF for j in range(32)])
-            msg = f"concurrent worker {idx}".encode()
             pk, sk = sch.keygen(seed=seed)
             sig = sch.sign(sk, msg)
             return sch.verify(pk, msg, sig)
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(worker, range(8)))
-        self.assertEqual(results, [True] * 8)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(worker, range(32)))
+        self.assertEqual(results, [True] * 32)
 
 
 if __name__ == "__main__":

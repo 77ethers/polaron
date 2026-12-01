@@ -81,16 +81,19 @@ int polaron_hybrid_128f_keygen_seed(
 ) {
     if (!pk || !sk_seed || !seed) return -1;
 
+    uint8_t seed_copy[POLARON_HYBRID_128F_SK_BYTES];
     uint8_t ed_seed[32], pq_seed[32], pq_sk_tmp[POLARON128F_SK_BYTES];
-    derive_subseed(ed_seed, HYBRID_128F_SK_ED, seed);
-    derive_subseed(pq_seed, HYBRID_128F_SK_PQ, seed);
+    memcpy(seed_copy, seed, sizeof(seed_copy));
+    derive_subseed(ed_seed, HYBRID_128F_SK_ED, seed_copy);
+    derive_subseed(pq_seed, HYBRID_128F_SK_PQ, seed_copy);
 
     ed25519_keygen_seed(pk, ed_seed);
     int rc = polaron128f_keygen_seed(pk + ED25519_PK_BYTES, pq_sk_tmp, pq_seed);
     if (rc == 0) {
-        memmove(sk_seed, seed, POLARON_HYBRID_128F_SK_BYTES);
+        memcpy(sk_seed, seed_copy, sizeof(seed_copy));
     }
 
+    polaron_zeroize(seed_copy, sizeof(seed_copy));
     polaron_zeroize(ed_seed, sizeof(ed_seed));
     polaron_zeroize(pq_seed, sizeof(pq_seed));
     polaron_zeroize(pq_sk_tmp, sizeof(pq_sk_tmp));
@@ -106,12 +109,15 @@ int polaron_hybrid_128f_sign_hedged(
 ) {
     if (!sig || !sk_seed || !opt_rand || (msg_len > 0 && !msg)) return -1;
 
+    uint8_t sk_copy[POLARON_HYBRID_128F_SK_BYTES], rand_copy[32];
     uint8_t ed_seed[32], pq_seed[32], pq_sk_tmp[POLARON128F_SK_BYTES];
     uint8_t pk[POLARON_HYBRID_128F_PK_BYTES];
     uint8_t m_prime[30 + POLARON_HYBRID_128F_PK_BYTES + 32];
 
-    derive_subseed(ed_seed, HYBRID_128F_SK_ED, sk_seed);
-    derive_subseed(pq_seed, HYBRID_128F_SK_PQ, sk_seed);
+    memcpy(sk_copy, sk_seed, sizeof(sk_copy));
+    memcpy(rand_copy, opt_rand, sizeof(rand_copy));
+    derive_subseed(ed_seed, HYBRID_128F_SK_ED, sk_copy);
+    derive_subseed(pq_seed, HYBRID_128F_SK_PQ, sk_copy);
 
     ed25519_keygen_seed(pk, ed_seed);
     int rc = polaron128f_keygen_seed(pk + ED25519_PK_BYTES, pq_sk_tmp, pq_seed);
@@ -119,10 +125,12 @@ int polaron_hybrid_128f_sign_hedged(
         build_hybrid_mprime(m_prime, HYBRID_128F_DOM, pk, sizeof(pk), msg, msg_len);
         ed25519_sign(sig, m_prime, sizeof(m_prime), ed_seed, pk);
         rc = polaron128f_sign_hedged(
-            sig + ED25519_SIG_BYTES, m_prime, sizeof(m_prime), pq_seed, opt_rand
+            sig + ED25519_SIG_BYTES, m_prime, sizeof(m_prime), pq_seed, rand_copy
         );
     }
 
+    polaron_zeroize(sk_copy, sizeof(sk_copy));
+    polaron_zeroize(rand_copy, sizeof(rand_copy));
     polaron_zeroize(ed_seed, sizeof(ed_seed));
     polaron_zeroize(pq_seed, sizeof(pq_seed));
     polaron_zeroize(pq_sk_tmp, sizeof(pq_sk_tmp));
@@ -160,16 +168,19 @@ int polaron_hybrid_128s_keygen_seed(
 ) {
     if (!pk || !sk_seed || !seed) return -1;
 
+    uint8_t seed_copy[POLARON_HYBRID_128S_SK_BYTES];
     uint8_t ed_seed[32], pq_seed[32], pq_sk_tmp[POLARON128S_SK_BYTES];
-    derive_subseed(ed_seed, HYBRID_128S_SK_ED, seed);
-    derive_subseed(pq_seed, HYBRID_128S_SK_PQ, seed);
+    memcpy(seed_copy, seed, sizeof(seed_copy));
+    derive_subseed(ed_seed, HYBRID_128S_SK_ED, seed_copy);
+    derive_subseed(pq_seed, HYBRID_128S_SK_PQ, seed_copy);
 
     ed25519_keygen_seed(pk, ed_seed);
     int rc = polaron128s_keygen_seed(pk + ED25519_PK_BYTES, pq_sk_tmp, pq_seed);
     if (rc == 0) {
-        memmove(sk_seed, seed, POLARON_HYBRID_128S_SK_BYTES);
+        memcpy(sk_seed, seed_copy, sizeof(seed_copy));
     }
 
+    polaron_zeroize(seed_copy, sizeof(seed_copy));
     polaron_zeroize(ed_seed, sizeof(ed_seed));
     polaron_zeroize(pq_seed, sizeof(pq_seed));
     polaron_zeroize(pq_sk_tmp, sizeof(pq_sk_tmp));
@@ -185,12 +196,15 @@ int polaron_hybrid_128s_sign_hedged(
 ) {
     if (!sig || !sk_seed || !opt_rand || (msg_len > 0 && !msg)) return -1;
 
+    uint8_t sk_copy[POLARON_HYBRID_128S_SK_BYTES], rand_copy[32];
     uint8_t ed_seed[32], pq_seed[32], pq_sk_tmp[POLARON128S_SK_BYTES];
     uint8_t pk[POLARON_HYBRID_128S_PK_BYTES];
     uint8_t m_prime[30 + POLARON_HYBRID_128S_PK_BYTES + 32];
 
-    derive_subseed(ed_seed, HYBRID_128S_SK_ED, sk_seed);
-    derive_subseed(pq_seed, HYBRID_128S_SK_PQ, sk_seed);
+    memcpy(sk_copy, sk_seed, sizeof(sk_copy));
+    memcpy(rand_copy, opt_rand, sizeof(rand_copy));
+    derive_subseed(ed_seed, HYBRID_128S_SK_ED, sk_copy);
+    derive_subseed(pq_seed, HYBRID_128S_SK_PQ, sk_copy);
 
     ed25519_keygen_seed(pk, ed_seed);
     int rc = polaron128s_keygen_seed(pk + ED25519_PK_BYTES, pq_sk_tmp, pq_seed);
@@ -198,10 +212,12 @@ int polaron_hybrid_128s_sign_hedged(
         build_hybrid_mprime(m_prime, HYBRID_128S_DOM, pk, sizeof(pk), msg, msg_len);
         ed25519_sign(sig, m_prime, sizeof(m_prime), ed_seed, pk);
         rc = polaron128s_sign_hedged(
-            sig + ED25519_SIG_BYTES, m_prime, sizeof(m_prime), pq_seed, opt_rand
+            sig + ED25519_SIG_BYTES, m_prime, sizeof(m_prime), pq_seed, rand_copy
         );
     }
 
+    polaron_zeroize(sk_copy, sizeof(sk_copy));
+    polaron_zeroize(rand_copy, sizeof(rand_copy));
     polaron_zeroize(ed_seed, sizeof(ed_seed));
     polaron_zeroize(pq_seed, sizeof(pq_seed));
     polaron_zeroize(pq_sk_tmp, sizeof(pq_sk_tmp));

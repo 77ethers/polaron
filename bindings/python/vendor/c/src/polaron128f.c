@@ -36,20 +36,14 @@
  * ========================================================================= */
 
 void polaron_zeroize(void *ptr, size_t len) {
+    if (!ptr || len == 0) return;
     volatile uint8_t *p = (volatile uint8_t *)ptr;
-    while (len > 0 && (((uintptr_t)p) & 7U) != 0) {
-        *p++ = 0;
-        len--;
-    }
-    volatile uint64_t *pw = (volatile uint64_t *)(void *)p;
-    while (len >= 8U) {
-        *pw++ = 0;
-        len -= 8U;
-    }
-    p = (volatile uint8_t *)(void *)pw;
     while (len--) {
         *p++ = 0;
     }
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : : "r"(ptr) : "memory");
+#endif
 }
 
 static inline uint64_t load64_le(const uint8_t *p) {
@@ -939,13 +933,16 @@ int polaron128f_keygen_seed(
     const uint8_t seed[POLARON128F_SK_BYTES]
 ) {
     if (!pk || !sk_seed || !seed) return -1;
+    uint8_t seed_copy[POLARON128F_SK_BYTES];
     uint8_t crystal_seed[32];
     uint8_t s[N_SITES];
     polaron_crystal crystal;
 
-    memcpy(sk_seed, seed, POLARON128F_SK_BYTES);
-    expand_sk_internal(crystal_seed, s, &crystal, pk, sk_seed);
+    memcpy(seed_copy, seed, POLARON128F_SK_BYTES);
+    expand_sk_internal(crystal_seed, s, &crystal, pk, seed_copy);
+    memcpy(sk_seed, seed_copy, POLARON128F_SK_BYTES);
 
+    polaron_zeroize(seed_copy, sizeof(seed_copy));
     polaron_zeroize(s, sizeof(s));
     polaron_zeroize(&crystal, sizeof(crystal));
     return 0;
@@ -960,11 +957,16 @@ int polaron128f_sign_hedged(
 ) {
     if (!sig || (!msg && msg_len > 0) || !sk_seed || !opt_rand) return -1;
 
+    uint8_t sk_copy[POLARON128F_SK_BYTES];
+    uint8_t rand_copy[32];
+    memcpy(sk_copy, sk_seed, sizeof(sk_copy));
+    memcpy(rand_copy, opt_rand, sizeof(rand_copy));
+
     uint8_t crystal_seed[32];
     uint8_t s[N_SITES];
     uint8_t pk[POLARON128F_PK_BYTES];
     polaron_crystal crystal;
-    expand_sk_internal(crystal_seed, s, &crystal, pk, sk_seed);
+    expand_sk_internal(crystal_seed, s, &crystal, pk, sk_copy);
 
     /* msg_hash and hedged sig_salt */
     uint8_t msg_hash[32], sig_salt[32];
@@ -977,8 +979,8 @@ int polaron128f_sign_hedged(
 
         sha3_256_init(&ctx);
         sha3_256_absorb(&ctx, (const uint8_t *)"POLARON128F-V1-SALT", 19);
-        sha3_256_absorb(&ctx, sk_seed, 32);
-        sha3_256_absorb(&ctx, opt_rand, 32);
+        sha3_256_absorb(&ctx, sk_copy, 32);
+        sha3_256_absorb(&ctx, rand_copy, 32);
         sha3_256_absorb(&ctx, msg_hash, 32);
         sha3_256_final(sig_salt, &ctx);
         polaron_zeroize(&ctx, sizeof(ctx));
@@ -1007,7 +1009,7 @@ int polaron128f_sign_hedged(
         keccak_x4_ctx rctx4;
         shake256_x4_init(&rctx4);
         shake256_x4_absorb_same(&rctx4, (const uint8_t *)"POLARON128F-V1-ROOT", 19);
-        shake256_x4_absorb_same(&rctx4, sk_seed, 32);
+        shake256_x4_absorb_same(&rctx4, sk_copy, 32);
         shake256_x4_absorb_same(&rctx4, sig_salt, 32);
         shake256_x4_absorb(&rctx4, &tids[0], &tids[1], &tids[2], &tids[3], 1);
         shake256_x4_finalize(&rctx4);
@@ -1089,7 +1091,7 @@ int polaron128f_sign_hedged(
         keccak_ctx rctx;
         shake256_init(&rctx);
         shake256_absorb(&rctx, (const uint8_t *)"POLARON128F-V1-ROOT", 19);
-        shake256_absorb(&rctx, sk_seed, 32);
+        shake256_absorb(&rctx, sk_copy, 32);
         shake256_absorb(&rctx, sig_salt, 32);
         shake256_absorb(&rctx, &j, 1);
         shake256_finalize(&rctx);
@@ -1273,6 +1275,8 @@ int polaron128f_sign_hedged(
     }
 
     /* Scrub all secret buffers before returning */
+    polaron_zeroize(sk_copy, sizeof(sk_copy));
+    polaron_zeroize(rand_copy, sizeof(rand_copy));
     polaron_zeroize(s, sizeof(s));
     polaron_zeroize(trees_nodes, sizeof(trees_nodes));
     polaron_zeroize(trees_lc, sizeof(trees_lc));

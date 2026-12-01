@@ -27,7 +27,8 @@ void ed25519_sign(
 
 /*
  * Strict RFC 8032 verification: rejects non-canonical S >= L, non-canonical
- * y >= 2^255 - 19, invalid curve points, and x == 0 with sign bit == 1.
+ * y >= 2^255 - 19, invalid curve points, x == 0 with sign bit == 1, and
+ * small-order (torsion) points in A or R ([8]A == O or [8]R == O).
  * Returns 0 if VALID, -1 if INVALID.
  */
 int ed25519_verify(

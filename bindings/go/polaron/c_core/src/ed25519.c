@@ -607,11 +607,22 @@ static int check_canonical_s(const uint8_t s[32]) {
     return borrow ? 0 : -1;
 }
 
+/* Returns 1 iff point p has small order dividing 8 ([8]p == O), else 0. */
+static int pt_is_small_order(const ge_p3 *p) {
+    ge_p3 q;
+    pt_dbl(&q, p);
+    pt_dbl(&q, &q);
+    pt_dbl(&q, &q);
+    return (fe_neq(q.X, FE_ZERO) == 0 && fe_neq(q.Y, q.Z) == 0) ? 1 : 0;
+}
+
 /* =========================================================================
  * RFC 8032 Public Functions
  * ========================================================================= */
 
 void ed25519_keygen_seed(uint8_t pk[ED25519_PK_BYTES], const uint8_t sk_seed[ED25519_SK_SEED_BYTES]) {
+    if (!pk || !sk_seed) return;
+
     uint8_t az[64];
     ge_p3 p;
 
@@ -634,7 +645,10 @@ void ed25519_sign(
     const uint8_t sk_seed[ED25519_SK_SEED_BYTES],
     const uint8_t pk[ED25519_PK_BYTES]
 ) {
+    if (!sig || !sk_seed || !pk || (msg_len > 0 && !msg)) return;
+
     uint8_t az[64], r_hash[64], r_red[32], k_hash[64], k_red[32];
+    uint8_t R_enc[32], S_enc[32];
     ge_p3 R_pt;
     sha512_ctx ctx;
 
@@ -650,13 +664,13 @@ void ed25519_sign(
     sha512_final(r_hash, &ctx);
     reduce_scalar64(r_red, r_hash);
 
-    /* R = [r]B */
+    /* R = [r]B (buffered so sig overlapping pk/sk_seed/msg cannot clobber inputs) */
     pt_scalarbase(&R_pt, r_red);
-    pt_pack(sig, &R_pt);
+    pt_pack(R_enc, &R_pt);
 
     /* k = SHA512(R || pk || msg) mod L */
     sha512_init(&ctx);
-    sha512_update(&ctx, sig, 32);
+    sha512_update(&ctx, R_enc, 32);
     sha512_update(&ctx, pk, 32);
     if (msg_len) sha512_update(&ctx, msg, msg_len);
     sha512_final(k_hash, &ctx);
@@ -671,13 +685,18 @@ void ed25519_sign(
             x[i + j] += (int64_t)k_red[i] * (int64_t)az[j];
         }
     }
-    modL(sig + 32, x);
+    modL(S_enc, x);
+
+    memcpy(sig, R_enc, 32);
+    memcpy(sig + 32, S_enc, 32);
 
     polaron_zeroize(az, sizeof(az));
     polaron_zeroize(r_hash, sizeof(r_hash));
     polaron_zeroize(r_red, sizeof(r_red));
     polaron_zeroize(k_hash, sizeof(k_hash));
     polaron_zeroize(k_red, sizeof(k_red));
+    polaron_zeroize(R_enc, sizeof(R_enc));
+    polaron_zeroize(S_enc, sizeof(S_enc));
     polaron_zeroize(x, sizeof(x));
     polaron_zeroize(&R_pt, sizeof(R_pt));
 }
@@ -688,6 +707,8 @@ int ed25519_verify(
     size_t msg_len,
     const uint8_t pk[ED25519_PK_BYTES]
 ) {
+    if (!sig || !pk || (msg_len > 0 && !msg)) return -1;
+
     /* Strict RFC 8032 canonical S < L check */
     if (check_canonical_s(sig + 32) != 0) return -1;
 
@@ -695,6 +716,9 @@ int ed25519_verify(
     ge_p3 A_pt, R_pt;
     if (pt_unpack(&A_pt, pk) != 0) return -1;
     if (pt_unpack(&R_pt, sig) != 0) return -1;
+
+    /* Reject small-order (torsion) points: [8]A == O or [8]R == O */
+    if (pt_is_small_order(&A_pt) || pt_is_small_order(&R_pt)) return -1;
 
     /* k = SHA512(R || pk || msg) mod L */
     uint8_t k_hash[64], k_red[32];

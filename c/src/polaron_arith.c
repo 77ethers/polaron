@@ -91,15 +91,17 @@ void polaron_leaf_acc_verify(
 }
 
 size_t polaron_compact_lt251_136(uint8_t *out, size_t count, const uint8_t in[136]) {
+    if (!in) return 0;
 #if !defined(POLARON_NO_SIMD) && (defined(__x86_64__) || defined(__amd64__)) && \
     (defined(__GNUC__) || defined(__clang__))
     if (polaron_cpu_features() & POLARON_CPU_AVX2) {
         return polaron_compact_lt251_136_avx2(out, count, in);
     }
 #endif
-    uint8_t val_buf[2][208];
-    uint8_t ok_buf[2][208];
-    uint8_t sh_buf[2][208];
+    /* Max read index at stage k=7 (step=128) is j + step = 135 + 128 = 263 < 264. */
+    uint8_t val_buf[2][264];
+    uint8_t ok_buf[2][264];
+    uint8_t sh_buf[2][264];
     memset(val_buf, 0, sizeof(val_buf));
     memset(ok_buf, 0, sizeof(ok_buf));
     memset(sh_buf, 0, sizeof(sh_buf));
@@ -114,9 +116,9 @@ size_t polaron_compact_lt251_136(uint8_t *out, size_t count, const uint8_t in[13
         rej = (uint8_t)(rej + (1U - is_ok));
     }
 
-    const unsigned int nstages = (count >= 73U) ? 6U : 7U;
+    /* All 8 radix-2 stages (d = 1, 2, 4, 8, 16, 32, 64, 128) handle 0..136 rejections. */
     unsigned int cur = 0;
-    for (unsigned int k = 0; k < nstages; k++) {
+    for (unsigned int k = 0; k < 8U; k++) {
         size_t step = (size_t)1U << k;
         unsigned int nxt = cur ^ 1U;
         const uint8_t *va = val_buf[cur], *oa = ok_buf[cur], *sa = sh_buf[cur];
@@ -133,7 +135,10 @@ size_t polaron_compact_lt251_136(uint8_t *out, size_t count, const uint8_t in[13
         cur = nxt;
     }
 
-    memcpy(out, val_buf[cur], count);
+    if (count > 136U) count = 136U;
+    if (count > 0 && out != NULL) {
+        memcpy(out, val_buf[cur], count);
+    }
     polaron_zeroize(val_buf, sizeof(val_buf));
     polaron_zeroize(ok_buf, sizeof(ok_buf));
     polaron_zeroize(sh_buf, sizeof(sh_buf));
