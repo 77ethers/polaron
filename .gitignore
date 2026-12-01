@@ -33,6 +33,9 @@ __pycache__/
 dist/
 build/
 
+# Lean 4 / Lake
+formal/.lake/
+
 # OS / Editor
 .DS_Store
 .vscode/

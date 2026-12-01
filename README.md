@@ -2,7 +2,7 @@
 
 **Non-lattice, trapdoor-free post-quantum signatures inspired by anisotropic electron-polaron transport in defect-doped crystals.**
 
-> **Status:** `v0.2-experimental` — **Phases 1–4 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**; a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**; full **Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, **OpenSSL 3.0 provider**); and **Phase 4 Cryptanalysis & Research** (**reproducible security estimator**, **draft ePrint QROM paper**, **19 public `/challenges/`**, and **quasicrystal tensor audit**). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
+> **Status:** `v0.2-experimental` — **Phases 1–5 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**; a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**; full **Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, **OpenSSL 3.0 provider**); **Phase 4 Cryptanalysis & Research** (**reproducible security estimator**, **draft ePrint QROM paper**, **19 public `/challenges/`**, and **quasicrystal tensor audit**); and **Phase 5 Lean 4 Machine Verification (`formal/`)** (zero `sorry`, zero `native_decide`, automated standard-axiom CI audit across 20 headline theorems). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
 
 ---
 
@@ -114,17 +114,31 @@ python3 research/experiments.py
 python3 research/benchmark_v2.py
 ```
 
+### Verify Lean 4 Machine-Checked Proofs (Phase 5 — Zero `sorry`, Zero `native_decide`)
+```bash
+# Requires elan (https://github.com/leanprover/elan)
+cd formal
+lake exe cache get
+lake build
+lake env lean scripts/PrintAxioms.lean
+```
+
 ---
 
 ## Repository Structure
 
 ```text
 polaron/
-├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3, Phase 4
+├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3, Phase 4, Lean 4
 ├── README.md
 ├── SPEC.md                        # Byte-exact normative specification (v0.2: 128f, 128s, hybrids)
 ├── SECURITY.md                    # Threat model, side-channel guarantees, hybrid guidance
 ├── LICENSE-MIT / LICENSE-APACHE   # Dual open-source license
+├── formal/                        # Phase 5 Lean 4 + Mathlib machine-checked proofs (zero sorry / zero native_decide)
+│   ├── README.md                  # Verification scope, theorem-to-spec mapping, build/audit instructions
+│   ├── lean-toolchain / lakefile.toml / lake-manifest.json
+│   ├── PolaronFormal/             # Barrett, VoleCompleteness, VoleSoundness, HybridCombiner, Fields, Challenge
+│   └── scripts/PrintAxioms.lean   # Automated CI axiom audit enforcing standard axioms only
 ├── docs/
 │   └── EXPLAINER_VIDEO_SCRIPT.md  # Full 22-minute fundamentals-to-silicon explainer script
 ├── paper/                         # Draft ePrint technical manuscript & formal ROM/QROM/Hybrid proofs
@@ -195,6 +209,11 @@ polaron/
   - [x] **Draft ePrint Paper & Formal QROM Proofs (`paper/polaron_eprint.tex`, `paper/POLARON_PAPER.md`, `paper/references.bib`):** Complete technical manuscript with formal VOLEitH soundness, QROM EUF-CMA reduction, and Non-Separable Hybrid Combiner theorems.
   - [x] **Public Cryptanalysis Challenge Suite (`challenges/`):** 19 scaled MQ instances across unstructured $\mathbb{F}_{251}$, Pauli $\mathbb{F}_2$, and lifted quasicrystal tracks with standalone verifier and Tier-0 reference solvers (Gray-code $\mathbb{F}_2$ & Hybrid Deg-3 Macaulay XL over $\mathbb{F}_{251}$).
   - [x] **Aperiodic Quasicrystal Tensor Research (`research/quasicrystal.py`):** Empirical spectral (DFT PAPR), bilinear MinRank, and exact degree-3 Macaulay rank audit exposing periodic syzygy drops & raw linear quasicrystal MinRank collapse while establishing nonlinearly lifted Fibonacci quasicrystals as an open cryptanalysis target.
+- [x] **Phase 5 (Lean 4 Machine Verification — Complete):**
+  - [x] **Bit-Level C99 Constant-Time Barrett Verification (`formal/PolaronFormal/Barrett.lean`):** Machine-checked exact correctness of `ct_mod251_u32` across all $2^{32}$ `UInt32` values, `ct_add251`, `ct_sub251`, and no-overflow bounds (pure Lean 4 core).
+  - [x] **VOLEitH Completeness & Soundness (`formal/PolaronFormal/VoleCompleteness.lean`, `VoleSoundness.lean`):** Polar bilinear identity over any commutative ring & char-2 specialization, exact random linear combination zero-count ($|K|^{m-1}$), degree-2 root bound ($\le 2$), and exact rational union bounds (`128f < 59/2^139`, `128s = 769/2^144 < 1/2^134`).
+  - [x] **Non-Separable Hybrid Combiner (`formal/PolaronFormal/HybridCombiner.lean`):** Domain/PK transcript separation, exact EUF-CMA reduction, and finite-sample-space bound $\Pr[\text{Forge}_{\text{hyb}}] \le \min(\Pr[\text{Forge}_{\text{Ed}}], \Pr[\text{Forge}_{\text{PQ}}]) + \Pr[\text{HashColl}]$.
+  - [x] **Pure-Kernel Extension Field Irreducibility (`formal/PolaronFormal/Fields.lean`):** General Rabin Irreducibility Theorem over `ZMod q` and pure-kernel irreducibility + cardinality proofs for both $K_{128f} = \mathbb{F}_{251}[X]/(X^{17}+X+14)$ ($251^{17}$) and $K_{128s} = \mathbb{F}_2[X]/(X^{136}+X^5+X^3+X^2+1)$ ($2^{136}$), enforced in CI by `formal/scripts/PrintAxioms.lean` with zero `sorry` and zero `native_decide`.
 
 ---
 
