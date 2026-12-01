@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "polaron-pqc"
-version = "0.2.0"
+version = "0.3.0"
 description = "Constant-time C99 + x86_64 SIMD Python bindings for Polaron post-quantum signatures (Polaron-128f, Polaron-128s, and Ed25519+Polaron hybrids)"
 readme = "README.md"
 license = "MIT OR Apache-2.0"

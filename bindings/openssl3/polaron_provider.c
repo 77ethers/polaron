@@ -649,11 +649,11 @@ static int prov_get_params(void *provctx, OSSL_PARAM params[]) {
         return 0;
     }
     if ((p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_VERSION)) != NULL &&
-        !OSSL_PARAM_set_utf8_ptr(p, "0.2.0")) {
+        !OSSL_PARAM_set_utf8_ptr(p, "0.3.0")) {
         return 0;
     }
     if ((p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_BUILDINFO)) != NULL &&
-        !OSSL_PARAM_set_utf8_ptr(p, "libpolaron 0.2.0-experimental")) {
+        !OSSL_PARAM_set_utf8_ptr(p, "libpolaron 0.3.0-experimental")) {
         return 0;
     }
     if ((p = OSSL_PARAM_locate(params, OSSL_PROV_PARAM_STATUS)) != NULL &&

@@ -69,6 +69,7 @@ jobs:
           cp bindings/wasm/*.tgz release_assets/
           cp bindings/rust/target/package/*.crate release_assets/
           cp release_stage/polaron-pqclean.tar.gz release_assets/
+          cp paper/polaron_eprint.pdf release_assets/
           (cd release_assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release_assets/
 

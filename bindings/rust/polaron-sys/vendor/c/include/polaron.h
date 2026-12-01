@@ -1,6 +1,6 @@
 /*
  * Polaron Post-Quantum Cryptography Library (libpolaron)
- * Version: 0.2.0-experimental
+ * Version: 0.3.0-experimental
  * License: Dual MIT / Apache-2.0
  *
  * Misuse-resistant 3-function C99 ABI for:

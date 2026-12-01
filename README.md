@@ -1,20 +1,28 @@
 # Polaron
 
-**Non-lattice, trapdoor-free post-quantum signatures inspired by anisotropic electron-polaron transport in defect-doped crystals.**
+**Non-lattice, trapdoor-free post-quantum signatures from unstructured MQ + VOLE-in-the-Head: 64-byte public keys, 3.9 KB signatures, constant-time C99, and 20 pure-kernel Lean 4 proofs.**
 
-> **Status:** `v0.2-experimental` — **Phases 1–5 Complete:** formal [`SPEC.md`](./SPEC.md) covering **`Polaron-128f`** ($\mathbb{F}_{251}$), **`Polaron-128s`** (Pauli $\mathbb{F}_2$ / $\text{GF}(2^{136})$), and built-in **`Ed25519 + Polaron-128f / Polaron-128s` Hybrid Composites**; a **constant-time C99 + x86_64 SIMD core (`libpolaron`)** with **Valgrind `ctgrind` + `dudect` CI**; full **Ecosystem Bindings** (**Rust `#![no_std]`**, **Python wheel**, **freestanding WebAssembly**, **Go `crypto.Signer`**, **CMake / PQClean**, **OpenSSL 3.0 provider**); **Phase 4 Cryptanalysis & Research** (**reproducible security estimator**, **draft ePrint QROM paper**, **19 public `/challenges/`**, and **quasicrystal tensor audit**); and **Phase 5 Lean 4 Machine Verification (`formal/`)** (zero `sorry`, zero `native_decide`, automated standard-axiom CI audit across 20 headline theorems). See [`SECURITY.md`](./SECURITY.md) before any real-world deployment.
+> **Experimental Research Cryptography (`v0.3-experimental`):** Do not deploy standalone Polaron in production prior to independent third-party audit. For real-world experiments, use the built-in non-separable **Ed25519 + Polaron** hybrid composites. Read [`SECURITY.md`](./SECURITY.md) first.
+
+| | |
+|---|---|
+| **Specification & Paper** | [`SPEC.md`](./SPEC.md) · [`paper/polaron_eprint.pdf`](./paper/polaron_eprint.pdf) ([LaTeX](./paper/polaron_eprint.tex) / [Markdown](./paper/POLARON_PAPER.md)) |
+| **Formal Verification** | [`formal/`](./formal/README.md) — **20 Lean 4 theorems** checked in CI (`0 sorry`, `0 native_decide`, standard axioms only) |
+| **Side-Channel CI** | **0 Valgrind `ctgrind` leaks** (`gcc -O3` & `clang -O3`, SIMD + portable) · **`dudect`** $\max\|t\| \le 2.59$ |
+| **Browser Playground** | [`playground/`](./playground/) — live **133 KB zero-libc `polaron.wasm`** workbench ([GitHub Pages](https://77ethers.github.io/polaron/)) |
+| **Open Cryptanalysis** | [`challenges/`](./challenges/README.md) — **19 scaled MQ & lifted-quasicrystal challenges** + standalone verifier |
 
 ---
 
 ## Why Polaron Exists
 
-Today’s practical NIST post-quantum standards (`ML-KEM`, `ML-DSA`, `Falcon`) lean heavily on **structured lattices**, while the only non-lattice NIST signature standard (`SLH-DSA`) produces 7.8–49 KB signatures.
+Mainstream NIST post-quantum signatures (`ML-DSA`, `FN-DSA`) rely on **structured lattices**, while the hash-based standard (`SLH-DSA`) produces 7.8–49 KB signatures.
 
-**Polaron** provides:
-1. **A clean, `libsodium`-simple non-lattice alternative:** Zero-dependency C99 core (`libpolaron`), 32-byte seed private keys, **64–88 byte public keys** (15–20× smaller than ML-DSA-44, 10–14× smaller than Falcon-512), and **3,955–4,363 byte signatures** (~2× smaller than SLH-DSA).
-2. **Built-in zero-dependency Hybrid Composites:** Drop-in `Ed25519 + Polaron-128f` (`120 B PK`, `4,427 B Sig`) and `Ed25519 + Polaron-128s` (`96 B PK`, `4,019 B Sig`) combining standalone constant-time RFC 8032 Ed25519 with Polaron under non-separable, domain-separated, PK-bound signing.
-3. **Honest mathematical foundations & verified constant-time hygiene:** Both conservative profiles (`Polaron-128f` over $\mathbb{F}_{251^{17}}$ and `Polaron-128s` over $\text{GF}(2^{136})$) instantiate **unstructured Multivariate Quadratic (MQ) + VOLE-in-the-Head (VOLEitH)** (same family as NIST Round 2 candidate MQOM)—zero hidden periodicity (immune to Shor), zero algebraic trapdoors (immune to Rainbow-style MinRank breaks), and **0-leak Valgrind `ctgrind` + `dudect` CI** across both `gcc -O3` and `clang -O3`.
-4. **An intuitive condensed-matter mental model + open research track:** Modeled on localized electrons (polarons) and Pauli-exclusion occupancy altering directional conductivity in disordered crystals—including a planned research track & public cryptanalysis challenge suite exploring **aperiodic quasicrystal coupling tensors**.
+**Polaron** targets the gap between them with four concrete engineering and verification guarantees:
+1. **Compact non-lattice signatures in zero-dependency C99 (`libpolaron`):** 32-byte seed private keys, **64–88 byte public keys** (15–20× smaller than ML-DSA-44, 10–14× smaller than FN-DSA-512), **3,955–4,363 byte signatures** (~2× smaller than SLH-DSA-128s), and **3.1–3.8 ms signing** on x86_64 (`Polaron-128s` SIMD).
+2. **Built-in non-separable Hybrid Composites:** Drop-in `Ed25519 + Polaron-128s` (`96 B PK`, `4,019 B Sig`) and `Ed25519 + Polaron-128f` (`120 B PK`, `4,427 B Sig`) combining standalone RFC 8032 Ed25519 with Polaron under domain-separated, public-key-bound signing (`SPEC.md` §5).
+3. **Standard cryptographic grounding + machine-checked proofs:** Both conservative profiles (`Polaron-128f` over $\mathbb{F}_{251^{17}}$ and `Polaron-128s` over $\text{GF}(2^{136})$) reduce directly to **unstructured Multivariate Quadratic (MQ) + VOLE-in-the-Head (VOLEitH)** — the same foundational family as NIST Additional Digital Signature Schemes **Round 3 finalist MQOM** (NIST IR 8610, May 2026). Core C99 Barrett arithmetic (all $2^{32}$ inputs), VOLEitH completeness/soundness, the hybrid combiner bound, and irreducibility of both extension polynomials are machine-verified in **Lean 4** with zero `sorry` and zero `native_decide`.
+4. **Honest open research track on quasicrystal tensors:** Alongside the conservative unstructured profiles, [`research/quasicrystal.py`](./research/quasicrystal.py) documents why raw linear quasicrystal coupling tensors collapse under MinRank while publishing nonlinearly lifted Fibonacci quasicrystal instances in [`challenges/`](./challenges/README.md) for public cryptanalysis.
 
 ---
 
@@ -139,9 +147,12 @@ polaron/
 │   ├── lean-toolchain / lakefile.toml / lake-manifest.json
 │   ├── PolaronFormal/             # Barrett, VoleCompleteness, VoleSoundness, HybridCombiner, Fields, Challenge
 │   └── scripts/PrintAxioms.lean   # Automated CI axiom audit enforcing standard axioms only
+├── playground/                    # Live browser WebAssembly workbench (133 KB polaron.wasm, GitHub Pages)
+│   ├── index.html / styles.css / app.js / Makefile
 ├── docs/
 │   └── EXPLAINER_VIDEO_SCRIPT.md  # Full 22-minute fundamentals-to-silicon explainer script
-├── paper/                         # Draft ePrint technical manuscript & formal ROM/QROM/Hybrid proofs
+├── paper/                         # ePrint technical manuscript & formal ROM/QROM/Hybrid/Lean 4 proofs
+│   ├── polaron_eprint.pdf         # Compiled ready-to-read ePrint PDF (v0.3)
 │   ├── polaron_eprint.tex         # Publication-ready LaTeX ePrint manuscript
 │   ├── POLARON_PAPER.md           # GitHub-renderable companion manuscript
 │   └── references.bib             # BibTeX bibliography

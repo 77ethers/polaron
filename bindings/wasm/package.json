@@ -1,6 +1,6 @@
 {
   "name": "@polaron-pqc/wasm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency freestanding WebAssembly bindings for Polaron post-quantum signatures (Polaron-128f, Polaron-128s, Ed25519+Polaron hybrids)",
   "type": "module",
   "license": "MIT OR Apache-2.0",

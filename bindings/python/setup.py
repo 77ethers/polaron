@@ -97,7 +97,7 @@ ext_modules = [
 
 setup(
     name="polaron-pqc",
-    version="0.2.0",
+    version="0.3.0",
     package_dir={"": "src"},
     packages=find_packages(where="src", include=["polaron_pqc", "polaron_pqc.*"]),
     package_data={"polaron_pqc": ["py.typed"]},
