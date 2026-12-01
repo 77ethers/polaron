@@ -18,5 +18,5 @@ signature = ["dep:signature"]
 rand_core = ["signature", "signature?/rand_core"]
 
 [dependencies]
-polaron-sys = { path = "../polaron-sys", version = "0.2.0" }
+polaron-sys = { path = "../polaron-sys", version = "0.3.0" }
 signature = { version = "2.2", default-features = false, optional = true }

@@ -7,7 +7,7 @@ from typing import Callable, Optional, Tuple
 
 from . import _polaron
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 BytesLike = bytes | bytearray | memoryview
 

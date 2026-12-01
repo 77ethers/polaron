@@ -5,7 +5,7 @@ Zero-dependency Go package wrapping the constant-time C99 + x86_64 SIMD `libpola
 ## Install & Test (Zero Makefile Needed)
 
 ```bash
-go get github.com/77ethers/polaron/bindings/go/polaron@v0.2.0
+go get github.com/77ethers/polaron/bindings/go/polaron@v0.3.0
 
 # Or run tests directly in this directory (auto-enables runtime AVX2/AES-NI/PCLMULQDQ on amd64):
 go test -v -race ./...
