@@ -104,6 +104,8 @@ void sha512_init(sha512_ctx *ctx) {
 }
 
 void sha512_update(sha512_ctx *ctx, const uint8_t *data, size_t len) {
+    if (len == 0) return;
+
     uint64_t prev_lo = ctx->total_lo;
     ctx->total_lo += (uint64_t)len;
     if (ctx->total_lo < prev_lo) {

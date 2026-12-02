@@ -33,6 +33,7 @@ jobs:
         run: |
           make -C c clean
           make -C c CC=${{ matrix.cc }} SIMD=${{ matrix.simd }} test
+          make -C c CC=${{ matrix.cc }} SIMD=${{ matrix.simd }} test-stress
 
       - name: Run research simulations & red-team attack suite
         if: matrix.simd == 'auto'
@@ -207,3 +208,128 @@ jobs:
           lake exe cache get
           lake build
           lake env lean scripts/PrintAxioms.lean
+
+  sanitizers-asan-ubsan-tsan:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [ gcc, clang ]
+        simd: [ auto, portable ]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang compiler-rt (libclang-rt-dev)
+        if: matrix.cc == 'clang'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-rt-dev
+
+      - name: Run C99 core, stress & fuzz corpus tests under ASan + UBSan (${{ matrix.cc }}, SIMD=${{ matrix.simd }})
+        run: |
+          make -C c clean
+          make -C c CC=${{ matrix.cc }} SIMD=${{ matrix.simd }} test-asan
+
+      - name: Run 8-thread cold-start concurrency stress test under TSan (gcc)
+        if: matrix.cc == 'gcc' && matrix.simd == 'auto'
+        run: |
+          make -C c clean
+          make -C c CC=gcc test-tsan
+
+      - name: Install OpenSSL 3 development headers
+        if: matrix.cc == 'gcc' && matrix.simd == 'auto'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libssl-dev
+
+      - name: Run OpenSSL 3 provider EVP tests under ASan + UBSan (gcc)
+        if: matrix.cc == 'gcc' && matrix.simd == 'auto'
+        run: |
+          make -C c clean
+          make -C c CC=gcc EXTRA_CFLAGS="-O2 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all" libpolaron.a
+          make -C bindings/openssl3 clean
+          make -C bindings/openssl3 CC=gcc CFLAGS="-std=c99 -O2 -g -fPIC -Wall -Wextra -Werror -I../../c/include -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all" polaron_provider.so test_evp
+          (cd bindings/openssl3 && ASAN_OPTIONS=detect_leaks=0:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./test_evp)
+
+  fuzz-libfuzzer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Clang and compiler-rt (libFuzzer + ASan + UBSan)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-rt-dev
+
+      - name: Run 30s coverage-guided libFuzzer + ASan + UBSan campaign across all 7 verify targets
+        run: |
+          make -C c clean
+          make -C c CC=clang FUZZ_FLAGS="-max_total_time=30 -max_len=8192 -seed=1" fuzz-libfuzzer
+
+  arm64-linux:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install native ARM64 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential clang cmake libssl-dev python3-dev
+
+      - name: Build and test C99 core & stress suite on ARM64 (gcc + clang)
+        run: |
+          make -C c clean
+          make -C c CC=gcc test
+          make -C c CC=gcc test-stress
+          make -C c clean
+          make -C c CC=clang test
+          make -C c CC=clang test-stress
+          make -C c clean
+
+      - name: Verify CMake static/shared build and CTest on ARM64
+        run: |
+          cmake -S c -B c/build
+          cmake --build c/build -j
+          ctest --test-dir c/build --output-on-failure
+
+      - name: Verify self-contained PQClean exports on ARM64
+        run: python3 bindings/pqclean/export_pqclean.py --verify
+
+      - name: Build and test OpenSSL 3 provider on ARM64
+        run: make -C bindings/openssl3 test
+
+      - name: Test Rust bindings on ARM64
+        working-directory: bindings/rust
+        run: |
+          rustc --version
+          RUSTFLAGS="-D warnings" cargo check --no-default-features
+          RUSTFLAGS="-D warnings" cargo test --all-features
+
+      - name: Test Go bindings (-race, gcc + clang) on ARM64
+        working-directory: bindings/go
+        run: |
+          CC=gcc go test -v -race ./...
+          CC=clang go test -v -race ./...
+
+      - name: Build polaron-pqc wheel and run unittest suite on ARM64
+        working-directory: bindings/python
+        run: |
+          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip wheel --no-build-isolation --no-deps -w dist .
+          python3 -m pip install --no-build-isolation --no-deps --force-reinstall dist/*.whl
+          python3 -m unittest discover -s tests -v

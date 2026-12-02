@@ -4,10 +4,22 @@
 
 #include "cpu_features.h"
 
-static uint32_t g_detected_mask = 0;
-static int g_detected_init = 0;
-static uint32_t g_override_mask = 0;
-static int g_override_enabled = 0;
+/*
+ * Lock-free atomic state encoding (TSan-safe, zero pthread/OS dependency):
+ *   g_detected_state:
+ *     0                         -> uninitialized
+ *     CPU_STATE_INITING         -> one thread is running detect_hw_features()
+ *     CPU_STATE_READY | flags   -> initialized with hardware SIMD mask
+ *   g_override_state:
+ *     0                         -> override disabled
+ *     CPU_STATE_READY | mask    -> override enabled with (mask & CPU_MASK_BITS)
+ */
+#define CPU_STATE_READY   0x80000000U
+#define CPU_STATE_INITING 0x40000000U
+#define CPU_MASK_BITS     0x3FFFFFFFU
+
+static uint32_t g_detected_state = 0;
+static uint32_t g_override_state = 0;
 
 static uint32_t detect_hw_features(void) {
     uint32_t flags = 0;
@@ -28,17 +40,46 @@ static uint32_t detect_hw_features(void) {
 }
 
 uint32_t polaron_cpu_features(void) {
-    if (!g_detected_init) {
-        g_detected_mask = detect_hw_features();
-        g_detected_init = 1;
+    uint32_t det;
+    uint32_t ov;
+#if defined(__GNUC__) || defined(__clang__)
+    det = __atomic_load_n(&g_detected_state, __ATOMIC_ACQUIRE);
+    if ((det & CPU_STATE_READY) == 0U) {
+        uint32_t expected = 0U;
+        if (__atomic_compare_exchange_n(
+                &g_detected_state, &expected, CPU_STATE_INITING,
+                0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            uint32_t hw = detect_hw_features() & CPU_MASK_BITS;
+            det = CPU_STATE_READY | hw;
+            __atomic_store_n(&g_detected_state, det, __ATOMIC_RELEASE);
+        } else {
+            det = expected;
+            while ((det & CPU_STATE_READY) == 0U) {
+                det = __atomic_load_n(&g_detected_state, __ATOMIC_ACQUIRE);
+            }
+        }
     }
-    if (g_override_enabled) {
-        return g_detected_mask & g_override_mask;
+    ov = __atomic_load_n(&g_override_state, __ATOMIC_ACQUIRE);
+#else
+    det = g_detected_state;
+    if ((det & CPU_STATE_READY) == 0U) {
+        det = CPU_STATE_READY | (detect_hw_features() & CPU_MASK_BITS);
+        g_detected_state = det;
     }
-    return g_detected_mask;
+    ov = g_override_state;
+#endif
+    uint32_t detected = det & CPU_MASK_BITS;
+    if ((ov & CPU_STATE_READY) != 0U) {
+        return detected & (ov & CPU_MASK_BITS);
+    }
+    return detected;
 }
 
 void polaron_cpu_set_override(uint32_t mask, int enable) {
-    g_override_mask = mask;
-    g_override_enabled = enable ? 1 : 0;
+    uint32_t state = enable ? (CPU_STATE_READY | (mask & CPU_MASK_BITS)) : 0U;
+#if defined(__GNUC__) || defined(__clang__)
+    __atomic_store_n(&g_override_state, state, __ATOMIC_RELEASE);
+#else
+    g_override_state = state;
+#endif
 }

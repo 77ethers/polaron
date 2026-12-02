@@ -542,6 +542,7 @@ static int sig_sign_oneshot(
 ) {
     POLARON_SIG_CTX *ctx = (POLARON_SIG_CTX *)vctx;
     if (!ctx || !ctx->key || !ctx->key->has_priv) return 0;
+    if (siglen == NULL) return 0;
     const polaron_alg_desc *alg = ctx->key->alg;
 
     if (sig == NULL) {

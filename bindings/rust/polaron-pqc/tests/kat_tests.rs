@@ -298,3 +298,333 @@ fn rustcrypto_randomized_signer_hedged() {
     assert!(Verifier::verify(&pk, b"hedged message", &sig1).is_ok());
     assert!(Verifier::verify(&pk, b"hedged message", &sig2).is_ok());
 }
+
+const ED25519_L: [u8; 32] = [
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58,
+    0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+];
+
+fn add_ed25519_l_to_s(sig: &mut [u8]) {
+    let mut carry: u16 = 0;
+    for i in 0..32 {
+        let sum = (sig[32 + i] as u16) + (ED25519_L[i] as u16) + carry;
+        sig[32 + i] = (sum & 0xff) as u8;
+        carry = sum >> 8;
+    }
+}
+
+macro_rules! check_from_bytes_lengths {
+    ($mod:ident) => {{
+        for bad_len in [0usize, $mod::SK_BYTES - 1, $mod::SK_BYTES + 1] {
+            let buf = vec![0xAAu8; bad_len];
+            assert_eq!(
+                $mod::SigningKey::from_bytes(&buf).unwrap_err(),
+                Error::InvalidLength {
+                    expected: $mod::SK_BYTES,
+                    actual: bad_len,
+                }
+            );
+        }
+        let seed_buf = [0x33u8; $mod::SK_BYTES];
+        let sk = $mod::SigningKey::from_bytes(&seed_buf).expect("exact SK_BYTES");
+        assert_eq!(sk.to_bytes(), seed_buf);
+
+        for bad_len in [0usize, $mod::PK_BYTES - 1, $mod::PK_BYTES + 1] {
+            let buf = vec![0xBBu8; bad_len];
+            assert_eq!(
+                $mod::VerifyingKey::from_bytes(&buf),
+                Err(Error::InvalidLength {
+                    expected: $mod::PK_BYTES,
+                    actual: bad_len,
+                })
+            );
+        }
+        let pk = sk.verifying_key();
+        let pk_rt = $mod::VerifyingKey::from_bytes(pk.as_bytes()).expect("exact PK_BYTES");
+        assert_eq!(pk_rt, pk);
+
+        for bad_len in [0usize, $mod::SIG_BYTES - 1, $mod::SIG_BYTES + 1] {
+            let buf = vec![0xCCu8; bad_len];
+            assert_eq!(
+                $mod::Signature::from_bytes(&buf),
+                Err(Error::InvalidLength {
+                    expected: $mod::SIG_BYTES,
+                    actual: bad_len,
+                })
+            );
+        }
+        let sig = sk.sign_deterministic(b"len-check");
+        let sig_rt = $mod::Signature::from_bytes(sig.as_bytes()).expect("exact SIG_BYTES");
+        assert_eq!(sig_rt, sig);
+        assert_eq!(pk_rt.verify(b"len-check", &sig_rt), Ok(()));
+    }};
+}
+
+#[test]
+fn from_bytes_invalid_lengths_all_four_schemes() {
+    check_from_bytes_lengths!(polaron128f);
+    check_from_bytes_lengths!(polaron128s);
+    check_from_bytes_lengths!(hybrid128f);
+    check_from_bytes_lengths!(hybrid128s);
+}
+
+macro_rules! check_empty_and_large_msg {
+    ($mod:ident) => {{
+        let (sk, pk) = $mod::SigningKey::keypair_from_seed([0x77u8; 32]);
+        let opt_rand = [0x5Cu8; 32];
+
+        // Explicit empty &[] message: deterministic + hedged
+        let sig_empty_det = sk.sign_deterministic(&[]);
+        let sig_empty_hed = sk.sign_hedged(&[], &opt_rand);
+        assert_ne!(sig_empty_det, sig_empty_hed);
+        assert_eq!(pk.verify(&[], &sig_empty_det), Ok(()));
+        assert_eq!(pk.verify(&[], &sig_empty_hed), Ok(()));
+        assert_eq!(pk.verify(&[0u8], &sig_empty_det), Err(Error::InvalidSignature));
+
+        // 64 KiB large message: hedged + tamper rejection
+        let mut large: Vec<u8> = (0..65536usize)
+            .map(|i| ((i.wrapping_mul(37).wrapping_add(11)) & 0xff) as u8)
+            .collect();
+        let sig_large = sk.sign_hedged(&large, &opt_rand);
+        assert_eq!(pk.verify(&large, &sig_large), Ok(()));
+        large[32768] ^= 0x01;
+        assert_eq!(pk.verify(&large, &sig_large), Err(Error::InvalidSignature));
+    }};
+}
+
+#[test]
+fn empty_and_64kib_messages_all_four_schemes() {
+    check_empty_and_large_msg!(polaron128f);
+    check_empty_and_large_msg!(polaron128s);
+    check_empty_and_large_msg!(hybrid128f);
+    check_empty_and_large_msg!(hybrid128s);
+}
+
+#[cfg(feature = "signature")]
+#[test]
+fn rustcrypto_traits_empty_and_64kib_all_four_schemes() {
+    use signature::{Signer, Verifier};
+
+    let large: Vec<u8> = (0..65536usize).map(|i| (i & 0xff) as u8).collect();
+    let mut bad_large = large.clone();
+    bad_large[12345] ^= 0x80;
+
+    macro_rules! check_rc {
+        ($mod:ident) => {{
+            let (sk, pk) = $mod::SigningKey::keypair_from_seed([0x99u8; 32]);
+            let sig_empty: $mod::Signature = Signer::sign(&sk, &[]);
+            assert!(Verifier::verify(&pk, &[], &sig_empty).is_ok());
+            assert!(Verifier::verify(&pk, &[1u8], &sig_empty).is_err());
+
+            let sig_large: $mod::Signature = Signer::sign(&sk, &large);
+            assert!(Verifier::verify(&pk, &large, &sig_large).is_ok());
+            assert!(Verifier::verify(&pk, &bad_large, &sig_large).is_err());
+        }};
+    }
+
+    check_rc!(polaron128f);
+    check_rc!(polaron128s);
+    check_rc!(hybrid128f);
+    check_rc!(hybrid128s);
+}
+
+#[test]
+fn adversarial_malleability_stripping_and_hybrid_tamper() {
+    let seed = [0x4Du8; 32];
+    let msg = b"adversarial malleability & stripping checks";
+
+    // Standalone Polaron-128f: non-canonical F_251 byte (253, 251, 255) in sig & PK
+    {
+        let (sk, pk) = polaron128f::SigningKey::keypair_from_seed(seed);
+        let sig = sk.sign_deterministic(msg);
+        assert_eq!(pk.verify(msg, &sig), Ok(()));
+
+        for (off, val) in [(96usize, 253u8), (1608, 251), (1626, 255)] {
+            let mut bad = sig.to_bytes();
+            bad[off] = val;
+            assert_eq!(
+                pk.verify(msg, &polaron128f::Signature::from_array(bad)),
+                Err(Error::InvalidSignature)
+            );
+        }
+
+        let mut bad_pk = pk.to_bytes();
+        bad_pk[32] = 253;
+        assert_eq!(
+            polaron128f::VerifyingKey::from_array(bad_pk).verify(msg, &sig),
+            Err(Error::InvalidSignature)
+        );
+    }
+
+    // Both hybrid128f and hybrid128s: PK halves, sig halves, stripping, S+L, and F_251
+    macro_rules! check_hybrid_adversarial {
+        ($hmod:ident, $smod:ident, $is_128f:expr) => {{
+            let (sk, pk) = $hmod::SigningKey::keypair_from_seed(seed);
+            let sig = sk.sign_deterministic(msg);
+            assert_eq!(pk.verify(msg, &sig), Ok(()));
+
+            // Ed25519 PK half tamper
+            let mut pk_ed_bad = pk.to_bytes();
+            pk_ed_bad[0] ^= 0x01;
+            assert_eq!(
+                $hmod::VerifyingKey::from_array(pk_ed_bad).verify(msg, &sig),
+                Err(Error::InvalidSignature)
+            );
+
+            // PQ PK half tamper (offset 40 = 32 + 8)
+            let mut pk_pq_bad = pk.to_bytes();
+            pk_pq_bad[40] ^= 0x01;
+            assert_eq!(
+                $hmod::VerifyingKey::from_array(pk_pq_bad).verify(msg, &sig),
+                Err(Error::InvalidSignature)
+            );
+
+            // Ed25519 sig half tamper
+            let mut sig_ed_bad = sig.to_bytes();
+            sig_ed_bad[12] ^= 0x01;
+            assert_eq!(
+                pk.verify(msg, &$hmod::Signature::from_array(sig_ed_bad)),
+                Err(Error::InvalidSignature)
+            );
+
+            // PQ sig half tamper
+            let mut sig_pq_bad = sig.to_bytes();
+            sig_pq_bad[64 + 25] ^= 0x01;
+            assert_eq!(
+                pk.verify(msg, &$hmod::Signature::from_array(sig_pq_bad)),
+                Err(Error::InvalidSignature)
+            );
+
+            // Length-stripped signatures rejected by from_bytes
+            assert_eq!(
+                $hmod::Signature::from_bytes(&sig.as_bytes()[..64]),
+                Err(Error::InvalidLength {
+                    expected: $hmod::SIG_BYTES,
+                    actual: 64,
+                })
+            );
+            assert_eq!(
+                $hmod::Signature::from_bytes(&sig.as_bytes()[64..]),
+                Err(Error::InvalidLength {
+                    expected: $hmod::SIG_BYTES,
+                    actual: $smod::SIG_BYTES,
+                })
+            );
+
+            // Cryptographic stripping: hybrid PQ half must NOT verify under standalone scheme
+            let pq_pk = $smod::VerifyingKey::from_bytes(&pk.as_bytes()[32..]).unwrap();
+            let pq_sig = $smod::Signature::from_bytes(&sig.as_bytes()[64..]).unwrap();
+            assert_eq!(pq_pk.verify(msg, &pq_sig), Err(Error::InvalidSignature));
+
+            // Standalone signature padded into hybrid slot must NOT verify
+            let (st_sk, _) = $smod::SigningKey::keypair_from_seed(seed);
+            let st_sig = st_sk.sign_deterministic(msg);
+            let mut forged = [0u8; $hmod::SIG_BYTES];
+            forged[64..].copy_from_slice(st_sig.as_bytes());
+            assert_eq!(
+                pk.verify(msg, &$hmod::Signature::from_array(forged)),
+                Err(Error::InvalidSignature)
+            );
+
+            // Non-canonical Ed25519 scalar S + L must reject
+            let mut non_canon_ed = sig.to_bytes();
+            add_ed25519_l_to_s(&mut non_canon_ed);
+            assert_eq!(
+                pk.verify(msg, &$hmod::Signature::from_array(non_canon_ed)),
+                Err(Error::InvalidSignature)
+            );
+
+            // Non-canonical F_251 byte in hybrid128f PQ half
+            if $is_128f {
+                for (off, val) in [(64usize + 96, 253u8), (64 + 1608, 251), (64 + 1626, 255)] {
+                    let mut bad_f251 = sig.to_bytes();
+                    bad_f251[off] = val;
+                    assert_eq!(
+                        pk.verify(msg, &$hmod::Signature::from_array(bad_f251)),
+                        Err(Error::InvalidSignature)
+                    );
+                }
+                let mut bad_pk_f251 = pk.to_bytes();
+                bad_pk_f251[64] = 253;
+                assert_eq!(
+                    $hmod::VerifyingKey::from_array(bad_pk_f251).verify(msg, &sig),
+                    Err(Error::InvalidSignature)
+                );
+            }
+        }};
+    }
+
+    check_hybrid_adversarial!(hybrid128f, polaron128f, true);
+    check_hybrid_adversarial!(hybrid128s, polaron128s, false);
+}
+
+#[test]
+fn multithreaded_stress_and_send_sync_all_four_schemes() {
+    use std::sync::Arc;
+    use std::thread;
+
+    fn assert_send_sync<T: Send + Sync>() {}
+
+    assert_send_sync::<polaron128f::SigningKey>();
+    assert_send_sync::<polaron128f::VerifyingKey>();
+    assert_send_sync::<polaron128f::Signature>();
+    assert_send_sync::<polaron128s::SigningKey>();
+    assert_send_sync::<polaron128s::VerifyingKey>();
+    assert_send_sync::<polaron128s::Signature>();
+    assert_send_sync::<hybrid128f::SigningKey>();
+    assert_send_sync::<hybrid128f::VerifyingKey>();
+    assert_send_sync::<hybrid128f::Signature>();
+    assert_send_sync::<hybrid128s::SigningKey>();
+    assert_send_sync::<hybrid128s::VerifyingKey>();
+    assert_send_sync::<hybrid128s::Signature>();
+
+    let shared_128f = Arc::new(polaron128f::SigningKey::keypair_from_seed([0x01u8; 32]));
+    let shared_128s = Arc::new(polaron128s::SigningKey::keypair_from_seed([0x02u8; 32]));
+    let shared_h128f = Arc::new(hybrid128f::SigningKey::keypair_from_seed([0x03u8; 32]));
+    let shared_h128s = Arc::new(hybrid128s::SigningKey::keypair_from_seed([0x04u8; 32]));
+
+    let mut handles = Vec::new();
+    for tid in 0u8..8 {
+        let s128f = Arc::clone(&shared_128f);
+        let s128s = Arc::clone(&shared_128s);
+        let sh128f = Arc::clone(&shared_h128f);
+        let sh128s = Arc::clone(&shared_h128s);
+
+        handles.push(thread::spawn(move || {
+            for iter in 0u8..2 {
+                let msg = [tid, iter, 0xCA, 0xFE, 0xBA, 0xBE];
+                let opt = [tid.wrapping_mul(17).wrapping_add(iter); 32];
+
+                let sig = s128f.0.sign_hedged(&msg, &opt);
+                assert_eq!(s128f.1.verify(&msg, &sig), Ok(()));
+
+                let sig = s128s.0.sign_hedged(&msg, &opt);
+                assert_eq!(s128s.1.verify(&msg, &sig), Ok(()));
+
+                let sig = sh128f.0.sign_hedged(&msg, &opt);
+                assert_eq!(sh128f.1.verify(&msg, &sig), Ok(()));
+
+                let sig = sh128s.0.sign_hedged(&msg, &opt);
+                assert_eq!(sh128s.1.verify(&msg, &sig), Ok(()));
+
+                // Fresh per-thread keygen + sign + verify + tamper reject
+                let seed = [tid.wrapping_mul(31).wrapping_add(iter.wrapping_mul(7)); 32];
+                let (lsk, lpk) = hybrid128s::SigningKey::keypair_from_seed(seed);
+                let lsig = lsk.sign_deterministic(&msg);
+                assert_eq!(lpk.verify(&msg, &lsig), Ok(()));
+                let mut bad = lsig.to_bytes();
+                bad[64 + 10] ^= 0x01;
+                assert_eq!(
+                    lpk.verify(&msg, &hybrid128s::Signature::from_array(bad)),
+                    Err(Error::InvalidSignature)
+                );
+            }
+        }));
+    }
+
+    for h in handles {
+        h.join().expect("worker thread panicked");
+    }
+}

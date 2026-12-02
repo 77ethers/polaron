@@ -81,6 +81,7 @@ static void keccak_x4_init_rate(keccak_x4_ctx *ctx, size_t rate) {
 }
 
 static void keccak_x4_absorb_same_bytes(keccak_x4_ctx *ctx, const uint8_t *in, size_t len) {
+    if (len == 0) return;
     size_t pos = ctx->pos;
     size_t rate = ctx->rate;
 
@@ -131,6 +132,7 @@ static void keccak_x4_absorb_bytes(
     const uint8_t *in3,
     size_t len
 ) {
+    if (len == 0) return;
     size_t pos = ctx->pos;
     size_t rate = ctx->rate;
 
@@ -259,6 +261,7 @@ void shake256_x4_squeeze(
     size_t out_len,
     keccak_x4_ctx *ctx
 ) {
+    if (out_len == 0) return;
     size_t pos = ctx->pos;
     size_t rate = ctx->rate;
 
