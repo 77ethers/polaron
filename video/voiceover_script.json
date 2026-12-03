@@ -1,0 +1,66 @@
+{
+  "title": "Polaron 60-Second Launch Film",
+  "fps": 30,
+  "duration_seconds": 60.0,
+  "total_frames": 1800,
+  "resolution": [1080, 1080],
+  "notes": "Drop your own recorded or TTS voiceover WAV into video/out/voiceover.wav (or pass VO=/path/to/voice.wav to make -C video mux) to automatically duck the minimal acoustic bed and mux your narration with exact frame sync.",
+  "scenes": [
+    {
+      "id": "S01_Hook",
+      "start_s": 0.0,
+      "end_s": 5.0,
+      "banner": "ZERO LATTICES. 64 BYTES.",
+      "vo_text": "Quantum computers break RSA and Ed25519. Almost every replacement bets on lattices.",
+      "delivery": "Calm, crisp, authoritative; brief pause after Ed25519; lean on 'lattices'."
+    },
+    {
+      "id": "S02_Reveal",
+      "start_s": 5.0,
+      "end_s": 12.0,
+      "banner": "MEET POLARON",
+      "vo_text": "Meet Polaron: trapdoor-free post-quantum signatures. Sixty-four byte public keys, three-point-nine kilobyte signatures, three-millisecond signing, plus drop-in Ed25519 hybrids.",
+      "delivery": "Measured, confident cadence; distinct beat on each metric."
+    },
+    {
+      "id": "S03_Math_MQ",
+      "start_s": 12.0,
+      "end_s": 22.0,
+      "banner": "FROM CRYSTAL PHYSICS TO UNSTRUCTURED MQ",
+      "vo_text": "It starts with a crystal conductivity equation. Over real numbers, gradient descent cracks it instantly. Moving to unstructured finite fields over F2 shatters the slope, leaving pure quadratic hardness.",
+      "delivery": "Curious explainer tone; crisp beat on 'instantly' and 'shatters'."
+    },
+    {
+      "id": "S04_Architecture_VOLE",
+      "start_s": 22.0,
+      "end_s": 34.0,
+      "banner": "ARCHITECTURE: VOLE-IN-THE-HEAD",
+      "vo_text": "To sign without leaking the secret, Polaron runs VOLE-in-the-Head: seventeen AES commitment trees create an algebraic correlation over GF two to the one thirty-six. One quadratic check delivers one hundred thirty-four bits of soundness.",
+      "delivery": "Clear step-by-step build; crisp arrival on 'one hundred thirty-four bits of soundness'."
+    },
+    {
+      "id": "S05_Lean4_Proofs",
+      "start_s": 34.0,
+      "end_s": 43.0,
+      "banner": "28 PURE-KERNEL LEAN 4 PROOFS",
+      "vo_text": "Paper proofs are not enough. Twenty-eight Lean 4 theorems verify Barrett reduction, field irreducibility, and bit-exact C99 GF two to the one thirty-six arithmetic, with zero sorry and zero native decide.",
+      "delivery": "Firm, grounded, matter-of-fact; slight emphasis on 'zero sorry' and 'zero native decide'."
+    },
+    {
+      "id": "S06_Hardening_Challenges",
+      "start_s": 43.0,
+      "end_s": 52.0,
+      "banner": "SILICON HARDENING & HONEST SCIENCE",
+      "vo_text": "Valgrind caught LLVM emitting secret-dependent instructions. Inline barriers brought it to zero leaks, backed by dudect, sanitizers, libFuzzer, and ARM64 CI. Linear quasicrystals failed MinRank, so nineteen challenges invite attacks.",
+      "delivery": "Direct engineering candor; punch on 'zero leaks' and 'nineteen challenges'."
+    },
+    {
+      "id": "S07_Live_Proof_CTA",
+      "start_s": 52.0,
+      "end_s": 60.0,
+      "banner": "LIVE IN YOUR BROWSER",
+      "vo_text": "Sign, tamper, or crack a warm-up challenge live in a one hundred thirty-six kilobyte WebAssembly workbench. Open source on GitHub.",
+      "delivery": "Warm, inviting close; clean pause before 'Open source on GitHub.'"
+    }
+  ]
+}
