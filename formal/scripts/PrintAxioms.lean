@@ -36,6 +36,15 @@ and **fails with a non-zero exit code** if ANY theorem depends on:
 #print axioms PolaronFormal.Fields.polaron128s_poly_irreducible
 #print axioms PolaronFormal.Fields.polaron128s_field_card
 
+#print axioms PolaronFormal.GF2_136.bmul32_correct
+#print axioms PolaronFormal.GF2_136.clmul64_ct_correct
+#print axioms PolaronFormal.GF2_136.spread32_correct
+#print axioms PolaronFormal.GF2_136.reduce_271_correct
+#print axioms PolaronFormal.GF2_136.gf2_136_add_correct
+#print axioms PolaronFormal.GF2_136.gf2_136_mul_portable_correct
+#print axioms PolaronFormal.GF2_136.gf2_136_sq_portable_correct
+#print axioms PolaronFormal.GF2_136.gf2_136_inner_prod_correct
+
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
   let allowed : Array Name := #[`propext, `Classical.choice, `Quot.sound]
@@ -59,7 +68,15 @@ open Lean Elab Command in
     `PolaronFormal.Fields.polaron128f_poly_irreducible,
     `PolaronFormal.Fields.polaron128f_field_card,
     `PolaronFormal.Fields.polaron128s_poly_irreducible,
-    `PolaronFormal.Fields.polaron128s_field_card
+    `PolaronFormal.Fields.polaron128s_field_card,
+    `PolaronFormal.GF2_136.bmul32_correct,
+    `PolaronFormal.GF2_136.clmul64_ct_correct,
+    `PolaronFormal.GF2_136.spread32_correct,
+    `PolaronFormal.GF2_136.reduce_271_correct,
+    `PolaronFormal.GF2_136.gf2_136_add_correct,
+    `PolaronFormal.GF2_136.gf2_136_mul_portable_correct,
+    `PolaronFormal.GF2_136.gf2_136_sq_portable_correct,
+    `PolaronFormal.GF2_136.gf2_136_inner_prod_correct
   ]
   for name in targets do
     let axioms ← collectAxioms name

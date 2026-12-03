@@ -127,6 +127,8 @@ jobs:
           make -C bindings/wasm test
           (cd bindings/wasm && npm pack --dry-run)
           node --check playground/app.js
+          node --check playground/challenges_verifier.js
+          make -C playground test
           make -C playground build
 
   bindings-go:

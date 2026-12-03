@@ -33,14 +33,26 @@
     <section class="hero">
       <h1>Live WebAssembly Signature Workbench</h1>
       <p class="hero-lead">
-        Runs the freestanding <strong>133 KB zero-libc C99 <code>polaron.wasm</code></strong> directly inside your browser using Web Crypto CSPRNG. Keys and signatures never leave this tab.
+        Runs the freestanding <strong>133 KB zero-libc C99 <code>polaron.wasm</code></strong> directly inside your browser using Web Crypto CSPRNG, alongside a pure-JS verifier for the 19 public cryptanalysis challenges. Keys and witnesses never leave this tab.
       </p>
-      <div class="wasm-status-bar" id="wasm-status-bar" role="status" aria-live="polite">
-        <span class="status-indicator" id="wasm-indicator"></span>
-        <span id="wasm-status-text">Initializing polaron.wasm…</span>
+      <div class="hero-controls">
+        <div class="wasm-status-bar" id="wasm-status-bar" role="status" aria-live="polite">
+          <span class="status-indicator" id="wasm-indicator"></span>
+          <span id="wasm-status-text">Initializing polaron.wasm…</span>
+        </div>
+
+        <div class="view-switcher" role="tablist" aria-label="Playground views">
+          <button class="view-tab active" role="tab" aria-selected="true" aria-controls="view-workbench" data-view="workbench" id="view-tab-workbench" type="button">
+            Signature Workbench
+          </button>
+          <button class="view-tab" role="tab" aria-selected="false" aria-controls="view-challenges" data-view="challenges" id="view-tab-challenges" type="button">
+            Cryptanalysis Challenges <span class="tab-count mono" id="challenges-tab-count">19</span>
+          </button>
+        </div>
       </div>
     </section>
 
+    <div class="view-panel" id="view-workbench" role="tabpanel" aria-labelledby="view-tab-workbench">
     <section class="panel" aria-labelledby="profile-heading">
       <div class="panel-head">
         <div>
@@ -227,6 +239,193 @@
         </table>
       </div>
     </section>
+    </div>
+
+    <div class="view-panel" id="view-challenges" role="tabpanel" aria-labelledby="view-tab-challenges" hidden>
+      <section class="panel" aria-labelledby="challenges-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="challenges-heading">Public Cryptanalysis Challenge Suite</h2>
+            <p class="muted">
+              19 scaled Multivariate Quadratic (MQ) crystal instances across <strong>F₂₅₁ Unstructured</strong> (Polaron-128f), <strong>F₂ Pauli</strong> (Polaron-128s), and <strong>Quasicrystal Lifted</strong> (aperiodic Fibonacci + ARX lift). Every witness is expanded and verified bit-for-bit in pure JavaScript matching <a class="inline-link" href="https://github.com/77ethers/polaron/blob/main/challenges/README.md" target="_blank" rel="noopener"><code>challenges/README.md</code></a>.
+            </p>
+          </div>
+          <a class="btn btn-ghost" href="https://github.com/77ethers/polaron/blob/main/challenges/README.md" target="_blank" rel="noopener">Read Spec &amp; Rules ↗</a>
+        </div>
+
+        <div class="spec-grid challenge-summary-grid">
+          <div class="spec-cell">
+            <span class="spec-label">Total Suite</span>
+            <span class="spec-val mono" id="ch-stat-total">19 instances</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Track A · F₂₅₁</span>
+            <span class="spec-val mono">7 · n = 3..32</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Track B · F₂ Pauli</span>
+            <span class="spec-val mono">7 · n = 8..80</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Track C · Quasicrystal</span>
+            <span class="spec-val mono">5 · lifted ARX</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">In-Browser Solver</span>
+            <span class="spec-val mono">3 Tier-0 warm-ups</span>
+          </div>
+        </div>
+
+        <div class="verify-banner verify-invalid" id="ch-load-error" hidden>
+          <div class="verify-state">Unable to load challenges.json</div>
+          <div class="verify-detail" id="ch-load-error-detail"></div>
+          <div class="btn-row" style="margin-top: 12px; margin-bottom: 0;">
+            <button class="btn btn-secondary" id="btn-ch-retry" type="button">Retry Loading Challenges</button>
+          </div>
+        </div>
+
+        <div class="filter-bar" role="group" aria-label="Filter challenges by track">
+          <button class="filter-chip active" data-track="all" type="button">All (19)</button>
+          <button class="filter-chip" data-track="F251-unstructured" type="button">F₂₅₁ Unstructured (7)</button>
+          <button class="filter-chip" data-track="F2-pauli-unstructured" type="button">F₂ Pauli (7)</button>
+          <button class="filter-chip" data-track="Quasicrystal-lifted" type="button">Quasicrystal Lifted (5)</button>
+        </div>
+
+        <div class="table-wrap challenge-table-wrap">
+          <table class="kat-table challenge-table">
+            <thead>
+              <tr>
+                <th>Challenge ID</th>
+                <th>Track</th>
+                <th>Tier</th>
+                <th>Field</th>
+                <th class="num-col">n = m</th>
+                <th class="num-col">Est. Classical</th>
+                <th class="num-col">Est. Quantum</th>
+                <th>Browser Solver</th>
+              </tr>
+            </thead>
+            <tbody id="ch-tbody">
+              <tr>
+                <td colspan="8" class="muted">Loading challenge suite…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" id="ch-inspector" aria-labelledby="ch-selected-id">
+        <div class="panel-head">
+          <div>
+            <div class="inspector-title-row">
+              <h2 id="ch-selected-id" class="mono">—</h2>
+              <span class="badge badge-track mono" id="ch-selected-track-badge">—</span>
+              <span class="badge badge-tier" id="ch-selected-tier-badge">—</span>
+            </div>
+            <p class="muted">Expand the public crystal <code>(H, J)</code> deterministically from <code>crystal_seed_hex</code> and verify any canonical preimage <code>s</code> satisfying <code>G(s) == v</code>.</p>
+          </div>
+          <span class="timing-readout mono" id="ch-verify-time">Verify: —</span>
+        </div>
+
+        <div class="spec-grid challenge-meta-grid">
+          <div class="spec-cell">
+            <span class="spec-label">Field</span>
+            <span class="spec-val mono" id="ch-meta-field">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Dimensions (n = m)</span>
+            <span class="spec-val mono" id="ch-meta-dims">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Witness Encoding</span>
+            <span class="spec-val mono" id="ch-meta-bytes">—</span>
+          </div>
+          <div class="spec-cell">
+            <span class="spec-label">Est. Complexity</span>
+            <span class="spec-val mono" id="ch-meta-hardness">—</span>
+          </div>
+        </div>
+
+        <div class="challenge-inspector-grid">
+          <div class="inspector-col">
+            <div class="artifact-box artifact-box-first">
+              <div class="artifact-head">
+                <span class="field-label">crystal_seed_hex (32 B)</span>
+                <button class="copy-btn" data-copy="ch-crystal-seed" type="button">Copy Hex</button>
+              </div>
+              <div class="hex-box hex-box-compact mono" id="ch-crystal-seed">—</div>
+            </div>
+
+            <div class="artifact-box">
+              <div class="artifact-head">
+                <span class="field-label">target_v_hex</span>
+                <button class="copy-btn" data-copy="ch-target-v" type="button">Copy Hex</button>
+              </div>
+              <div class="hex-box hex-box-compact mono" id="ch-target-v">—</div>
+            </div>
+
+            <div class="artifact-box">
+              <div class="artifact-head">
+                <span class="field-label">planted_witness_sha3_256</span>
+                <button class="copy-btn" data-copy="ch-planted-sha3" type="button">Copy Hash</button>
+              </div>
+              <div class="hex-box hex-box-compact mono" id="ch-planted-sha3">—</div>
+            </div>
+
+            <div class="artifact-box">
+              <div class="artifact-head">
+                <span class="field-label">CLI Verification Command</span>
+                <button class="copy-btn" data-copy="ch-cli-cmd" type="button">Copy CLI</button>
+              </div>
+              <div class="hex-box hex-box-compact cli-box mono" id="ch-cli-cmd">python3 challenges/verify_solution.py — &lt;WITNESS_HEX&gt;</div>
+            </div>
+          </div>
+
+          <div class="inspector-col">
+            <div class="artifact-head">
+              <label class="field-label" for="ch-witness-input" id="ch-witness-label">Candidate Witness s (hex)</label>
+              <span class="muted mono" id="ch-witness-length-hint">0 B</span>
+            </div>
+            <div class="input-row">
+              <input id="ch-witness-input" class="mono-input" type="text" placeholder="Enter candidate witness hex (e.g. b83c)" spellcheck="false" autocomplete="off" />
+            </div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-ch-verify" type="button">Verify Witness G(s) == v</button>
+              <button class="btn btn-accent" id="btn-ch-solve" type="button" hidden>Crack Warm-Up in Browser</button>
+              <button class="btn btn-danger" id="btn-ch-flip" type="button" disabled>Flip 1 Bit</button>
+              <button class="btn btn-ghost" id="btn-ch-invalid" type="button">Load Invalid Sample</button>
+            </div>
+
+            <p class="solver-note" id="ch-solver-note"></p>
+
+            <div class="verify-banner verify-idle" id="ch-verify-banner" role="status" aria-live="polite">
+              <div class="verify-state" id="ch-verify-state">Awaiting candidate witness</div>
+              <div class="verify-detail" id="ch-verify-detail">Enter a canonical hex witness above — or click "Crack Warm-Up in Browser" on a Tier-0 instance — to evaluate G(s) live.</div>
+            </div>
+
+            <div class="verify-diff-box" id="ch-verify-diff" hidden>
+              <div class="diff-row">
+                <span class="diff-key">Computed G(s)</span>
+                <span class="diff-val mono" id="ch-diff-got">—</span>
+              </div>
+              <div class="diff-row">
+                <span class="diff-key">Expected v</span>
+                <span class="diff-val mono" id="ch-diff-exp">—</span>
+              </div>
+              <div class="diff-row">
+                <span class="diff-key">SHA3-256(s)</span>
+                <span class="diff-val mono" id="ch-diff-sha3">—</span>
+              </div>
+              <div class="diff-row">
+                <span class="diff-key">Preimage Status</span>
+                <span class="diff-val mono" id="ch-diff-status">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <section class="assurance-strip" aria-label="Verification guarantees">
       <div class="assurance-item">
@@ -242,7 +441,7 @@
       <div class="assurance-item">
         <div class="assurance-kicker">Public Cryptanalysis</div>
         <div class="assurance-val">19 open challenges</div>
-        <p>Scaled MQ instances across unstructured F₂₅₁, Pauli F₂, and lifted Fibonacci quasicrystal tensors with a standalone verifier.</p>
+        <p>Scaled MQ instances across unstructured F₂₅₁, Pauli F₂, and lifted Fibonacci quasicrystal tensors. <button class="inline-action" id="btn-jump-challenges" type="button">Explore in browser →</button></p>
       </div>
       <div class="assurance-item">
         <div class="assurance-kicker">Deployment Guidance</div>

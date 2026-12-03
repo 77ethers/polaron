@@ -1,16 +1,16 @@
 # Polaron
 
-**Non-lattice, trapdoor-free post-quantum signatures from unstructured MQ + VOLE-in-the-Head: 64-byte public keys, 3.9 KB signatures, constant-time C99, and 20 pure-kernel Lean 4 proofs.**
+**Non-lattice, trapdoor-free post-quantum signatures from unstructured MQ + VOLE-in-the-Head: 64-byte public keys, 3.9 KB signatures, constant-time C99, and 28 pure-kernel Lean 4 proofs.**
 
 > **Experimental Research Cryptography (`v0.3-experimental`):** Do not deploy standalone Polaron in production prior to independent third-party audit. For real-world experiments, use the built-in non-separable **Ed25519 + Polaron** hybrid composites. Read [`SECURITY.md`](./SECURITY.md) first.
 
 | | |
 |---|---|
 | **Specification & Paper** | [`SPEC.md`](./SPEC.md) · [`paper/polaron_eprint.pdf`](./paper/polaron_eprint.pdf) ([LaTeX](./paper/polaron_eprint.tex) / [Markdown](./paper/POLARON_PAPER.md)) |
-| **Formal Verification** | [`formal/`](./formal/README.md) — **20 Lean 4 theorems** checked in CI (`0 sorry`, `0 native_decide`, standard axioms only) |
-| **Side-Channel CI** | **0 Valgrind `ctgrind` leaks** (`gcc -O3` & `clang -O3`, SIMD + portable) · **`dudect`** $\max\|t\| \le 2.59$ |
-| **Browser Playground** | [`playground/`](./playground/) — live **133 KB zero-libc `polaron.wasm`** workbench ([GitHub Pages](https://77ethers.github.io/polaron/)) |
-| **Open Cryptanalysis** | [`challenges/`](./challenges/README.md) — **19 scaled MQ & lifted-quasicrystal challenges** + standalone verifier |
+| **Formal Verification** | [`formal/`](./formal/README.md) — **28 Lean 4 theorems** checked in CI (`0 sorry`, `0 native_decide`, standard axioms only) |
+| **Hardening & Side-Channel CI** | **0 Valgrind `ctgrind` leaks** · **`dudect`** $\max\|t\| \le 2.59$ · **ASan/UBSan/TSan + Clang libFuzzer + native ARM64 CI** |
+| **Browser Playground** | [`playground/`](./playground/) — live **136 KB zero-libc `polaron.wasm`** workbench + **19-challenge verifier** ([GitHub Pages](https://77ethers.github.io/polaron/)) |
+| **Open Cryptanalysis** | [`challenges/`](./challenges/README.md) — **19 scaled MQ & lifted-quasicrystal challenges** + CLI & in-browser verifier |
 
 ---
 
@@ -21,7 +21,7 @@ Mainstream NIST post-quantum signatures (`ML-DSA`, `FN-DSA`) rely on **structure
 **Polaron** targets the gap between them with four concrete engineering and verification guarantees:
 1. **Compact non-lattice signatures in zero-dependency C99 (`libpolaron`):** 32-byte seed private keys, **64–88 byte public keys** (15–20× smaller than ML-DSA-44, 10–14× smaller than FN-DSA-512), **3,955–4,363 byte signatures** (~2× smaller than SLH-DSA-128s), and **3.1–3.8 ms signing** on x86_64 (`Polaron-128s` SIMD).
 2. **Built-in non-separable Hybrid Composites:** Drop-in `Ed25519 + Polaron-128s` (`96 B PK`, `4,019 B Sig`) and `Ed25519 + Polaron-128f` (`120 B PK`, `4,427 B Sig`) combining standalone RFC 8032 Ed25519 with Polaron under domain-separated, public-key-bound signing (`SPEC.md` §5).
-3. **Standard cryptographic grounding + machine-checked proofs:** Both conservative profiles (`Polaron-128f` over $\mathbb{F}_{251^{17}}$ and `Polaron-128s` over $\text{GF}(2^{136})$) reduce directly to **unstructured Multivariate Quadratic (MQ) + VOLE-in-the-Head (VOLEitH)** — the same foundational family as NIST Additional Digital Signature Schemes **Round 3 finalist MQOM** (NIST IR 8610, May 2026). Core C99 Barrett arithmetic (all $2^{32}$ inputs), VOLEitH completeness/soundness, the hybrid combiner bound, and irreducibility of both extension polynomials are machine-verified in **Lean 4** with zero `sorry` and zero `native_decide`.
+3. **Standard cryptographic grounding + machine-checked proofs:** Both conservative profiles (`Polaron-128f` over $\mathbb{F}_{251^{17}}$ and `Polaron-128s` over $\text{GF}(2^{136})$) reduce directly to **unstructured Multivariate Quadratic (MQ) + VOLE-in-the-Head (VOLEitH)** — the same foundational family as NIST Additional Digital Signature Schemes **Round 3 finalist MQOM** (NIST IR 8610, May 2026). Core C99 Barrett arithmetic (all $2^{32}$ inputs), bit-exact C99 `GF(2^136)` Karatsuba/reduction arithmetic (`gf2_136.c`), VOLEitH completeness/soundness, the hybrid combiner bound, and irreducibility of both extension polynomials are machine-verified in **Lean 4** with zero `sorry` and zero `native_decide`.
 4. **Honest open research track on quasicrystal tensors:** Alongside the conservative unstructured profiles, [`research/quasicrystal.py`](./research/quasicrystal.py) documents why raw linear quasicrystal coupling tensors collapse under MinRank while publishing nonlinearly lifted Fibonacci quasicrystal instances in [`challenges/`](./challenges/README.md) for public cryptanalysis.
 
 ---
@@ -137,18 +137,18 @@ lake env lean scripts/PrintAxioms.lean
 
 ```text
 polaron/
-├── .github/workflows/ci.yml       # CI: C99 SIMD/portable, ctgrind, dudect, Rust, Python, WASM, Go, OpenSSL 3, Phase 4, Lean 4
+├── .github/workflows/ci.yml       # CI: x86_64 + ARM64, ctgrind, dudect, ASan/UBSan/TSan, libFuzzer, all bindings, Lean 4
 ├── README.md
 ├── SPEC.md                        # Byte-exact normative specification (v0.2: 128f, 128s, hybrids)
 ├── SECURITY.md                    # Threat model, side-channel guarantees, hybrid guidance
 ├── LICENSE-MIT / LICENSE-APACHE   # Dual open-source license
-├── formal/                        # Phase 5 Lean 4 + Mathlib machine-checked proofs (zero sorry / zero native_decide)
+├── formal/                        # Phase 5–6 Lean 4 + Mathlib machine-checked proofs (28 theorems, 0 sorry / 0 native_decide)
 │   ├── README.md                  # Verification scope, theorem-to-spec mapping, build/audit instructions
 │   ├── lean-toolchain / lakefile.toml / lake-manifest.json
-│   ├── PolaronFormal/             # Barrett, VoleCompleteness, VoleSoundness, HybridCombiner, Fields, Challenge
+│   ├── PolaronFormal/             # Barrett, GF2_136, VoleCompleteness, VoleSoundness, HybridCombiner, Fields, Challenge
 │   └── scripts/PrintAxioms.lean   # Automated CI axiom audit enforcing standard axioms only
-├── playground/                    # Live browser WebAssembly workbench (133 KB polaron.wasm, GitHub Pages)
-│   ├── index.html / styles.css / app.js / Makefile
+├── playground/                    # Live browser WASM workbench + 19-challenge verifier & Tier-0 solver (GitHub Pages)
+│   ├── index.html / styles.css / app.js / challenges_verifier.js / test_challenges_verifier.mjs / Makefile
 ├── docs/
 │   └── EXPLAINER_VIDEO_SCRIPT.md  # Full 22-minute fundamentals-to-silicon explainer script
 ├── paper/                         # ePrint technical manuscript & formal ROM/QROM/Hybrid/Lean 4 proofs
@@ -163,21 +163,21 @@ polaron/
 │   ├── verify_solution.py         # Standalone witness verifier checking G(s) == v
 │   └── baseline_solvers.py        # Gray-code F_2 & Hybrid Deg-3 Macaulay XL F_251 reference solvers
 ├── c/                             # Zero-dependency constant-time C99 core (libpolaron)
-│   ├── Makefile / CMakeLists.txt  # Per-TU SIMD, portable, CTest, pkg-config (polaron.pc.in), ctgrind, dudect
+│   ├── Makefile / CMakeLists.txt  # Per-TU SIMD, portable, CTest, pkg-config, ctgrind, dudect, ASan/UBSan/TSan, libFuzzer
 │   ├── include/polaron.h          # Public 3-function C ABI (128f, 128s, Ed25519+Polaron hybrids)
 │   ├── src/ct_verify.h            # Zero-cost CT compiler barriers & optional ctgrind annotations
-│   ├── src/cpu_features.{h,c}     # Runtime CPUID feature detection (AVX2/AES-NI/PCLMULQDQ)
+│   ├── src/cpu_features.{h,c}     # Thread-safe atomic runtime CPUID feature detection (AVX2/AES-NI/PCLMULQDQ)
 │   ├── src/keccak.{h,c}           # Fast unrolled FIPS-202 SHA3-256 & SHAKE256
 │   ├── src/keccak_x4.{h,c}        # 4-way FIPS-202 sponge + AVX2 permutation (keccak_x4_avx2.c)
 │   ├── src/polaron_arith.{h,c}    # Constant-time F_251 dot, leaf acc & oblivious compaction (+ AVX2)
 │   ├── src/aes128.{h,c}           # Constant-time full-bitsliced AES-128 (+ AES-NI)
-│   ├── src/gf2_136.{h,c}          # Constant-time GF(2^136) arithmetic (+ PCLMULQDQ)
+│   ├── src/gf2_136.{h,c}          # Constant-time GF(2^136) arithmetic (+ PCLMULQDQ; bit-exact verified in Lean 4)
 │   ├── src/sha512.{h,c}           # Standalone FIPS 180-4 SHA-512 in portable C99
-│   ├── src/ed25519.{h,c}          # Standalone constant-time RFC 8032 Ed25519 (10-limb F_p)
+│   ├── src/ed25519.{h,c}          # Standalone constant-time RFC 8032 Ed25519 (strict canonical + torsion rejection)
 │   ├── src/polaron128f.c          # Polaron-128f: Barrett + F_{251^17} + oblivious CT VOLEitH
 │   ├── src/polaron128s.c          # Polaron-128s: Pauli F_2 + AES-128 MMO + GF(2^136) (+ AVX2)
 │   ├── src/polaron_hybrid.c       # Ed25519 + Polaron-128f / Polaron-128s composite wrappers
-│   └── tests/                     # KAT, SIMD cross-checks, Valgrind ctgrind, and dudect suites
+│   └── tests/                     # KAT, SIMD cross-checks, Valgrind ctgrind, dudect, stress, TSan, and libFuzzer suites
 ├── bindings/                      # Phase 3 Ecosystem Bindings (wrapping libpolaron C99 core)
 │   ├── rust/                      # #![no_std] polaron-sys + polaron-pqc (Drop zeroize + RustCrypto signature)
 │   ├── python/                    # Native CPython C-API wheel (polaron-pqc, GIL release, PEP 561)
@@ -212,7 +212,7 @@ polaron/
 - [x] **Phase 3 (Ecosystem Bindings — Complete):**
   - [x] **Rust `#![no_std]` Workspace (`bindings/rust/`):** Zero-dependency `polaron-sys` + `#![no_std]` `polaron-pqc` with automatic `Drop` zeroization and optional RustCrypto `signature` + `rand_core` (`Signer`, `RandomizedSigner`, `Verifier`, `Keypair`, `SignatureEncoding`) traits.
   - [x] **Python Native Wheel (`bindings/python/`):** PEP 517 `polaron-pqc` CPython C-API extension with per-TU x86_64 SIMD, GIL release (`Py_BEGIN_ALLOW_THREADS`), PEP 561 typing, and OS CSPRNG hedged defaults.
-  - [x] **WebAssembly Package (`bindings/wasm/`):** Zero-Emscripten / zero-libc freestanding 133 KB `polaron.wasm` + isomorphic Node.js/Browser ESM & TypeScript package (`@polaron-pqc/wasm`) with auto-zeroizing linear-memory scratch arena.
+  - [x] **WebAssembly Package (`bindings/wasm/`):** Zero-Emscripten / zero-libc freestanding 136 KB `polaron.wasm` + isomorphic Node.js/Browser ESM & TypeScript package (`@polaron-pqc/wasm`) with auto-zeroizing linear-memory scratch arena.
   - [x] **Go `crypto.Signer` (`bindings/go/`):** Zero-dependency Go package implementing `crypto.Signer`, `PublicKey.Equal`, constant-time key comparison, and `Zeroize()`, verified with `go test -race`.
   - [x] **C Packaging, PQClean & OpenSSL 3.0 Provider (`c/CMakeLists.txt`, `bindings/pqclean/`, `bindings/openssl3/`):** CMake static/shared + `pkg-config` (`polaron.pc`) + CTest, self-contained PQClean clean-directory exporter/verifier, and loadable `polaron_provider.so` verified via `openssl list` & `EVP_PKEY` KAT tests.
 - [x] **Phase 4 (Public Cryptanalysis & Quasicrystal Research — Complete):**
@@ -225,6 +225,10 @@ polaron/
   - [x] **VOLEitH Completeness & Soundness (`formal/PolaronFormal/VoleCompleteness.lean`, `VoleSoundness.lean`):** Polar bilinear identity over any commutative ring & char-2 specialization, exact random linear combination zero-count ($|K|^{m-1}$), degree-2 root bound ($\le 2$), and exact rational union bounds (`128f < 59/2^139`, `128s = 769/2^144 < 1/2^134`).
   - [x] **Non-Separable Hybrid Combiner (`formal/PolaronFormal/HybridCombiner.lean`):** Domain/PK transcript separation, exact EUF-CMA reduction, and finite-sample-space bound $\Pr[\text{Forge}_{\text{hyb}}] \le \min(\Pr[\text{Forge}_{\text{Ed}}], \Pr[\text{Forge}_{\text{PQ}}]) + \Pr[\text{HashColl}]$.
   - [x] **Pure-Kernel Extension Field Irreducibility (`formal/PolaronFormal/Fields.lean`):** General Rabin Irreducibility Theorem over `ZMod q` and pure-kernel irreducibility + cardinality proofs for both $K_{128f} = \mathbb{F}_{251}[X]/(X^{17}+X+14)$ ($251^{17}$) and $K_{128s} = \mathbb{F}_2[X]/(X^{136}+X^5+X^3+X^2+1)$ ($2^{136}$), enforced in CI by `formal/scripts/PrintAxioms.lean` with zero `sorry` and zero `native_decide`.
+- [x] **Phase 6 (Bit-Exact `GF(2^136)` Lean 4 Proofs, Sanitizer/Fuzz/ARM64 Hardening & Live Challenge Explorer — Complete):**
+  - [x] **Bit-Exact C99 `GF(2^136)` Verification (`formal/PolaronFormal/GF2_136.lean`):** Machine-checked equivalence of `bmul32` (4-bit spaced carryless multiply), 64-bit & 3-limb Karatsuba, 5-step bit-spreading `spread32`, unconditional 320-bit `reduce_271_portable`, and deferred-reduction `gf2_136_inner_prod_portable` against Mathlib's `AdjoinRoot` field (**28 total headline theorems**, zero `sorry`, zero `native_decide`).
+  - [x] **Sanitizers, libFuzzer, Concurrency & Native ARM64 CI (`.github/workflows/ci.yml`):** Full ASan/UBSan (`gcc`/`clang` × SIMD/portable), 8-thread cold-start TSan, Clang libFuzzer, Ed25519 small-order torsion rejection, binding stress suites, and native `ubuntu-24.04-arm` CI (**19/19 checks**).
+  - [x] **In-Browser Challenge Explorer (`playground/`):** Interactive 19-challenge workbench on GitHub Pages with bit-exact zero-dependency JS witness verification across all 3 tracks (including `Quasicrystal-lifted`) and live in-browser Tier-0 warm-up solvers.
 
 ---
 
