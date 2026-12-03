@@ -1744,7 +1744,9 @@ def fetch_gemini_sfx_tuning(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.35,
+            "maxOutputTokens": 4096,
             "responseMimeType": "application/json",
+            "thinkingConfig": {"thinkingBudget": 0},
         },
     }
 
@@ -1759,9 +1761,13 @@ def fetch_gemini_sfx_tuning(
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-        text = body["candidates"][0]["content"]["parts"][0]["text"]
+        parts = body["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+        text = text.strip()
+        if text.startswith("```"):
+            text = text.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
         parsed = json.loads(text)
         cue_map: dict[str, dict[str, Any]] = {
             c["cue_id"]: c for c in parsed.get("cues", []) if isinstance(c, dict) and "cue_id" in c
