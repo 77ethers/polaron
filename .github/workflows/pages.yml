@@ -7,6 +7,7 @@ on:
       - 'playground/**'
       - 'bindings/wasm/**'
       - 'c/**'
+      - 'challenges/challenges.json'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -40,7 +41,8 @@ jobs:
       - name: Assemble GitHub Pages bundle
         run: |
           mkdir -p _site/wasm
-          cp playground/index.html playground/styles.css playground/app.js _site/
+          cp playground/index.html playground/styles.css playground/app.js playground/challenges_verifier.js _site/
+          cp challenges/challenges.json _site/challenges.json
           cp bindings/wasm/src/index.mjs _site/wasm/index.mjs
           cp bindings/wasm/dist/polaron.wasm _site/wasm/polaron.wasm
 

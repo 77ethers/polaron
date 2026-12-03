@@ -5,6 +5,7 @@ public import PolaronFormal.VoleCompleteness
 public import PolaronFormal.VoleSoundness
 public import PolaronFormal.HybridCombiner
 public import PolaronFormal.Fields
+public import PolaronFormal.GF2_136
 
 /-!
 # Polaron Formal Verification — Consolidated Theorem Index (`Challenge.lean`)
@@ -49,6 +50,16 @@ abbrev fields_polaron128f_irreducible := @PolaronFormal.Fields.polaron128f_poly_
 abbrev fields_polaron128f_card := @PolaronFormal.Fields.polaron128f_field_card
 abbrev fields_polaron128s_irreducible := @PolaronFormal.Fields.polaron128s_poly_irreducible
 abbrev fields_polaron128s_card := @PolaronFormal.Fields.polaron128s_field_card
+
+-- 6. Bit-level constant-time C99 GF(2^136) arithmetic (`c/src/gf2_136.h`, `c/src/gf2_136.c`)
+abbrev gf2_136_bmul32_correct := @PolaronFormal.GF2_136.bmul32_correct
+abbrev gf2_136_clmul64_ct_correct := @PolaronFormal.GF2_136.clmul64_ct_correct
+abbrev gf2_136_spread32_correct := @PolaronFormal.GF2_136.spread32_correct
+abbrev gf2_136_reduce_271_correct := @PolaronFormal.GF2_136.reduce_271_correct
+abbrev gf2_136_add_correct := @PolaronFormal.GF2_136.gf2_136_add_correct
+abbrev gf2_136_mul_portable_correct := @PolaronFormal.GF2_136.gf2_136_mul_portable_correct
+abbrev gf2_136_sq_portable_correct := @PolaronFormal.GF2_136.gf2_136_sq_portable_correct
+abbrev gf2_136_inner_prod_correct := @PolaronFormal.GF2_136.gf2_136_inner_prod_correct
 
 end
 
