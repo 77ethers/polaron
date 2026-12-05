@@ -19,8 +19,8 @@ Mathematically, Polaron's conservative baseline (`Polaron-128f`, `Polaron-128s`)
 
 | Parameter Set | Status | Base Field | Extension Field $\mathbb{K}$ | Sites $N$ | Axes $m$ | GGM Trees $\tau$ | SK | PK | Signature | One-Shot Soundness |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`Polaron-128f`** | **Implemented (Py + C99 + AVX2)** | $\mathbb{F}_{251}$ | $\mathbb{F}_{251}[X]/(X^{17}+X+14)$ | 56 | 56 | 17 (250 leaves) | 32 B | **88 B** | **4,363 B** | **133.9 bits** |
-| **`Polaron-128s`** | **Implemented (Py + C99 + AES-NI/PCLMUL/AVX2)** | $\mathbb{F}_2$ (Pauli) | $\mathbb{F}_2[X]/(X^{136}+X^5+X^3+X^2+1)$ | 256 | 256 | 17 (256 leaves) | 32 B | **64 B** | **3,955 B** | **134.4 bits** |
+| **`Polaron-128f`** | **Implemented (Py + C99 + AVX2)** | $\mathbb{F}_{251}$ | $\mathbb{F}_{251}[X]/(X^{17}+X+14)$ | 56 | 56 | 17 (250 leaves) | 32 B | **88 B** | **4,363 B** | **133.6 bits** |
+| **`Polaron-128s`** | **Implemented (Py + C99 + AES-NI/PCLMUL/AVX2)** | $\mathbb{F}_2$ (Pauli) | $\mathbb{F}_2[X]/(X^{136}+X^5+X^3+X^2+1)$ | 256 | 256 | 17 (256 leaves) | 32 B | **64 B** | **3,955 B** | **134.2 bits** |
 
 ---
 
@@ -218,10 +218,12 @@ Binding `DOMAIN_LABEL || pk_hybrid || msg_digest` inside both signatures prevent
 
 ## 6. Soundness Bounds
 
-For any cheating prover who does not know $\mathbf{s}$ satisfying $G(\mathbf{s}) = \mathbf{v}$, the one-shot soundness error in the Random Oracle Model satisfies:
+For any cheating prover who does not know $\mathbf{s}$ satisfying $G(\mathbf{s}) = \mathbf{v}$, the interactive one-shot soundness error in the Random Oracle Model (accounting for adaptive choice of $\tilde{\mathbf{u}}$ across all $\binom{\tau}{2} = 136$ unordered tree pairs and selective-failure cancellation across witness equivalence classes) satisfies:
 - **`Polaron-128f`:**
-  $$\varepsilon_{\text{sound,128f}} \le \frac{16}{251^{18}} + \frac{1}{251^{17}} + \frac{2}{250^{17}} \approx 2^{-133.9}$$
+  $$\varepsilon_{\text{1-shot,128f}} \le \frac{\binom{17}{2}}{251^{18}} + \frac{1}{251^{17}} + \frac{2}{250^{17}} \approx 2^{-133.64}$$
+  with 5-pass round-by-round errors $\varepsilon_{1} = \frac{136}{251^{18}} + \frac{17}{251^{17}} \approx 2^{-131.38}$ and $\varepsilon_{2} = \frac{2}{250^{17}} \approx 2^{-134.42}$.
 - **`Polaron-128s`:**
-  $$\varepsilon_{\text{sound,128s}} \le \frac{16}{2^{144}} + \frac{1}{2^{136}} + \frac{2}{2^{136}} \approx 2^{-134.4}$$
+  $$\varepsilon_{\text{1-shot,128s}} \le \frac{\binom{17}{2}}{2^{144}} + \frac{1}{2^{136}} + \frac{2}{2^{136}} = \frac{904}{2^{144}} \approx 2^{-134.18}$$
+  with 5-pass round-by-round errors $\varepsilon_{1} = \frac{136}{2^{144}} + \frac{17}{2^{136}} = \frac{4488}{2^{144}} \approx 2^{-131.87}$ and $\varepsilon_{2} = \frac{2}{2^{136}} = 2^{-135.00}$.
 
-In both parameter sets, Challenge 1 (`H_prime, gamma_k`) and Challenge 2 (`Delta`) independently carry $> 133$ bits of entropy, preventing the multi-round Kales–Zaverucha split-forging attack.
+In both parameter sets, Challenge 1 (`H_prime, gamma_k`) and Challenge 2 (`Delta`) independently satisfy $\varepsilon_1, \varepsilon_2 < 2^{-131}$, preventing the multi-round Kales–Zaverucha split-forging attack.
