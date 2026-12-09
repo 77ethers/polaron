@@ -49,3 +49,6 @@ paper/*.out
 .vscode/
 .idea/
 *.swp
+
+# Generated intermediate video build outputs
+video/out/
