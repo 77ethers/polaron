@@ -21,8 +21,10 @@ and **fails with a non-zero exit code** if ANY theorem depends on:
 #print axioms PolaronFormal.VoleCompleteness.voleith_compressed_completeness
 #print axioms PolaronFormal.VoleCompleteness.voleith_char2_completeness
 
+#print axioms PolaronFormal.VoleSoundness.universal_hash_zero_card
 #print axioms PolaronFormal.VoleSoundness.lincomb_zero_card
 #print axioms PolaronFormal.VoleSoundness.vole_degree2_roots_le_two
+#print axioms PolaronFormal.VoleSoundness.selective_failure_class_sum_le_one
 #print axioms PolaronFormal.VoleSoundness.polaron128f_soundness_bound
 #print axioms PolaronFormal.VoleSoundness.polaron128s_soundness_bound
 
@@ -57,8 +59,10 @@ open Lean Elab Command in
     `PolaronFormal.VoleCompleteness.vole_single_axis_identity,
     `PolaronFormal.VoleCompleteness.voleith_compressed_completeness,
     `PolaronFormal.VoleCompleteness.voleith_char2_completeness,
+    `PolaronFormal.VoleSoundness.universal_hash_zero_card,
     `PolaronFormal.VoleSoundness.lincomb_zero_card,
     `PolaronFormal.VoleSoundness.vole_degree2_roots_le_two,
+    `PolaronFormal.VoleSoundness.selective_failure_class_sum_le_one,
     `PolaronFormal.VoleSoundness.polaron128f_soundness_bound,
     `PolaronFormal.VoleSoundness.polaron128s_soundness_bound,
     `PolaronFormal.HybridCombiner.hybrid_domain_and_pk_separation,

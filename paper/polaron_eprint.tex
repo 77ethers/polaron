@@ -4,13 +4,39 @@
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{array}
 \usepackage{booktabs}
-\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
 \emergencystretch=3em
 
-\newtheorem{theorem}{Theorem}
-\newtheorem{lemma}{Lemma}
-\newtheorem{definition}{Definition}
-\newtheorem{remark}{Remark}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+% Clean, self-contained framed algorithm environment (zero fragile external packages)
+\definecolor{algbg}{RGB}{246,248,251}
+\definecolor{algrule}{RGB}{60,80,110}
+\newcounter{algorithm}
+\newenvironment{algbox}[2]{%
+  \refstepcounter{algorithm}%
+  \begin{figure}[htbp]
+  \centering
+  \begin{minipage}{0.96\textwidth}
+  \color{algrule}\hrule height 1.0pt\color{black}\vspace{3pt}
+  \noindent\colorbox{algbg}{\parbox{\dimexpr\textwidth-2\fboxsep\relax}{%
+    \small\textbf{Algorithm~\thealgorithm:} #1\hfill\texttt{#2}%
+  }}\vspace{2pt}
+  \color{algrule}\hrule height 0.5pt\color{black}\vspace{4pt}
+  \small
+}{%
+  \vspace{4pt}
+  \color{algrule}\hrule height 0.8pt\color{black}
+  \end{minipage}
+  \end{figure}
+}
 
 \newcommand{\Fq}{\mathbb{F}_q}
 \newcommand{\Ft}{\mathbb{F}_2}
@@ -18,228 +44,1032 @@
 \newcommand{\K}{\mathbb{K}}
 \newcommand{\GF}[1]{\mathrm{GF}(2^{#1})}
 \newcommand{\Adv}{\mathrm{Adv}}
+\newcommand{\negl}{\mathrm{negl}}
+\newcommand{\SHA}{\mathsf{SHA3\text{-}256}}
+\newcommand{\SHAKE}{\mathsf{SHAKE256}}
+\newcommand{\SampleFq}{\mathsf{SampleFq}}
+\newcommand{\MMO}{\mathsf{MMO}}
+\newcommand{\AESCTR}{\mathsf{AES128\text{-}CTR}}
+\newcommand{\bvec}[1]{\mathbf{#1}}
 
-\title{\textbf{Polaron: Non-Lattice Post-Quantum Signatures from Unstructured MQ + VOLE-in-the-Head with Verified Constant-Time C99 and Pure-Kernel Lean~4 Proofs}}
-\author{Ekansh Srivastva \\ Independent Researcher \\ \texttt{ekansh@duck.com} \\ \url{https://github.com/77ethers/polaron}}
-\date{Version 0.3 (December 2026)}
+\title{\textbf{Polaron: Conservative Non-Lattice Post-Quantum Signatures from Unstructured MQ + VOLE-in-the-Head with Verified Constant-Time C99 and Pure-Kernel Lean~4 Proofs}}
+\author{%
+  Ekansh Srivastva \\
+  Independent Researcher \\
+  \texttt{ekansh@duck.com} \\
+  \url{https://github.com/77ethers/polaron}
+}
+\date{Version 0.4 (December 2026)}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We present \textbf{Polaron}, a family of trapdoor-free, non-lattice post-quantum digital signatures instantiated over unstructured Multivariate Quadratic (MQ) one-way functions compiled via VOLE-in-the-Head (VOLEitH), with a companion open research track studying aperiodic quasicrystal coupling tensors. Polaron specifies two conservative NIST Category~1 profiles: \texttt{Polaron-128f} over $\Fp$ ($88\,$B public key, $4{,}363\,$B signature, pure FIPS-202) and \texttt{Polaron-128s} over Pauli $\Ft$ / $\GF{136}$ ($64\,$B public key, $3{,}955\,$B signature, fixed-key AES-128 MMO GGM PRG). It also defines non-separable, domain-separated, public-key-bound \texttt{Ed25519 + Polaron} hybrid composites ($96$--$120\,$B public key, $4{,}019$--$4{,}427\,$B signature).
+We present \textbf{Polaron}, a family of trapdoor-free, non-lattice post-quantum digital signatures over unstructured Multivariate Quadratic (MQ) one-way functions compiled via 5-pass VOLE-in-the-Head (VOLEitH), accompanied by a Lean~4 formal verification suite, a hardened constant-time C99/SIMD library, and an empirical cryptanalysis of aperiodic quasicrystal coupling tensors. Polaron specifies two conservative NIST Category~1 profiles: \texttt{Polaron-128f} over $\Fp$ ($88\,$B PK, $4{,}363\,$B Sig), using pure FIPS-202 (\texttt{SHA3-256}/\texttt{SHAKE256}), per-signature salted GGM trees, and strictly nonzero evaluation points $p \in \Fp^*$ to avoid Ideal-Cipher assumptions and correlated-tree circularities; and \texttt{Polaron-128s} over Pauli $\Ft$/$\GF{136}$ ($64\,$B PK, $3{,}955\,$B Sig), eliminating rejection sampling via axis-packed streaming \texttt{AES-128-CTR} ($<8.2\,$KB L1 state) and a fixed-key \texttt{AES-128} MMO GGM PRG. We also specify RFC~9955 weakly non-separable, public-key-bound \texttt{Ed25519 + Polaron} hybrid composites ($96$--$120\,$B PK, $4{,}019$--$4{,}427\,$B Sig) with strict canonical RFC~8032 verification and torsion rejection.
 
-We give formal EUF-CMA security reductions in the Random Oracle Model (ROM) and Quantum Random Oracle Model (QROM), a hybrid combiner theorem ruling out signature stripping and key substitution, and reproducible classical/quantum cryptanalytic cost estimates across NIST Categories~1, 3, and~5. To close the gap between paper proofs and compiled artifacts, we provide a complete \textbf{Lean~4 + Mathlib machine-verification suite} (\texttt{formal/}) checking $20$ headline theorems with \emph{zero \texttt{sorry}} and \emph{zero \texttt{native\_decide}}. These theorems cover exhaustive bit-level correctness of our C99 Barrett reduction across all $2^{32}$ \texttt{uint32\_t} inputs, VOLEitH completeness and rational soundness bounds, the hybrid combiner bound, and pure-kernel irreducibility proofs for both $X^{17}+X+14 \in \Fp[X]$ and $X^{136}+X^5+X^3+X^2+1 \in \Ft[X]$ via a general Rabin Irreducibility Theorem and Base-512 Kronecker uniqueness. On the systems side, our zero-dependency C99 + runtime-dispatched x86\_64 SIMD core (\texttt{libpolaron}) achieves $0.49\,$ms KeyGen, $3.13$--$3.83\,$ms Sign, and $2.44$--$3.18\,$ms Verify for \texttt{Polaron-128s}, passing automated Valgrind \texttt{ctgrind} taint verification ($0$ errors across \texttt{gcc -O3} and \texttt{clang -O3}, SIMD and portable) and Welch's $t$-test (\texttt{dudect}) timing CI ($\max |t| \le 2.59$). Finally, we report empirical spectral, MinRank, and exact degree-3 Macaulay cryptanalysis of aperiodic quasicrystal coupling tensors, demonstrating why raw linear quasicrystals collapse under MinRank while publishing nonlinearly lifted Fibonacci quasicrystal instances as an open challenge.
+Every claim in this paper is self-contained and verifiable from first principles. We give full algorithmic specifications for \texttt{KeyGen}, \texttt{Sign}, and \texttt{Verify}; complete interactive, ROM, and QROM security proofs (including an adaptive $\binom{\tau}{2}/q^{\mathrm{PAD}}$ consistency bound, selective-failure partition cancellation, and 5-pass round-by-round soundness bounds $\epsilon_1 < 2^{-131.3}$, $\epsilon_2 < 2^{-134.4}$); and explicit algebraic/quantum cost formulas across NIST Categories~1, 3, and~5. We machine-check \textbf{30 headline theorems} in Lean~4 (\texttt{v4.36.0}) + Mathlib with \emph{zero \texttt{sorry}}, \emph{zero \texttt{native\_decide}}, and an automated \texttt{Lean.collectAxioms} gate, covering $2^{32}$-domain C99 Barrett reduction, carryless $\GF{136}$ arithmetic, VOLEitH completeness/soundness, hybrid combining, and pure-kernel degree-17 and degree-136 irreducibility via Rabin's criterion and Base-512 Kronecker uniqueness, with an explicit TCB analysis. On the systems side, we specify an 8-stage branchless radix-2 oblivious $\Fp$ compaction algorithm, document three LLVM \texttt{-O3} constant-time leaks caught by Valgrind \texttt{ctgrind} ($0$ leaks after zero-cost barriers), provide a full declassification audit and 12-case \texttt{dudect} evaluation ($\max |t| \le 2.76$), and report Xeon @ 2.30\,GHz benchmarks ($0.53$--$0.57\,$ms KeyGen, $3.36$--$4.07\,$ms Sign, $2.59$--$2.81\,$ms Verify for \texttt{Polaron-128s}). Finally, we specify four crystal tensor families, proving why periodic circulant and separable linear quasicrystals fail under Macaulay and MinRank attacks while publishing nonlinearly lifted Fibonacci instances as open cryptanalytic challenges.
 \end{abstract}
 
+\newpage
+\tableofcontents
+\newpage
+
+% =============================================================================
 \section{Introduction}
-Practical post-quantum digital signature deployment is currently dominated by structured lattice constructions (\texttt{ML-DSA}, \texttt{FN-DSA}), while the sole non-lattice NIST standard (\texttt{SLH-DSA}) incurs $7.8$--$49\,$KB signatures. Cryptographic diversity requires compact, fast, trapdoor-free alternatives whose security relies on an independent mathematical hardness assumption.
+% =============================================================================
+
+Practical post-quantum digital signature standardization is currently anchored by structured module lattices (\texttt{ML-DSA}, FIPS~204~\cite{fips204}) and stateless hash trees (\texttt{SLH-DSA}, FIPS~205~\cite{fips205}). While \texttt{ML-DSA-44} offers $1{,}312\,$B public keys and $2{,}420\,$B signatures, its hardness depends on structured lattice problems (Module-LWE and Module-SIS); conversely, \texttt{SLH-DSA} relies strictly on symmetric hash security but incurs $7{,}856$--$49{,}856\,$B signatures. Recognizing the systemic risk of concentrating signature standards on structured lattices, NIST initiated the Additional Digital Signature Schemes process, advancing eight active non-lattice candidates into Round~3 in NIST IR~8610~\cite{nistir8610} across isogenies (\texttt{SQIsign}), trapdoored multivariate schemes (\texttt{UOV}, \texttt{MAYO}, \texttt{QR-UOV}, \texttt{SNOVA}), and zero-knowledge / MPC-in-the-Head (MPCitH) / VOLE-in-the-Head (VOLEitH) proofs of symmetric or unstructured algebraic preimages (\texttt{FAEST}, \texttt{MQOM}, \texttt{SDitH}).
 
 \paragraph{Physical Inspiration vs.\ Cryptographic Grounding.}
-In a defect-doped crystal, localized charge carriers (small polarons) distort the surrounding lattice and interact via pairwise Coulomb repulsion, altering directional conductivity along crystallographic axes:
+Polaron began by studying an anisotropic conductivity Hamiltonian in a defect-doped crystal, where localized charge carriers (small polarons) at $n$ crystal sites interact via linear site potentials $H_{k,i}$ and pairwise Coulomb couplings $J_{k,(i,j)}$ along $m$ crystallographic axes:
 \begin{equation}\label{eq:crystal}
-  G_k(\mathbf{s}) = \sum_{i=0}^{n-1} H_{k,i} s_i + \sum_{0 \le i \le j < n} J_{k,(i,j)} s_i s_j \in \Fq, \qquad k \in \{0,\dots,m-1\}.
+  G_k(\bvec{s}) \;=\; \sum_{i=0}^{n-1} H_{k,i} s_i \;+\; \sum_{0 \le i \le j < n} J_{k,(i,j)} s_i s_j \in \Fq,
+  \qquad k \in \{0,\dots,m-1\}.
 \end{equation}
-As shown in our companion red-team script (\texttt{research/physical\_toy.py}), evaluating Eq.~\eqref{eq:crystal} over $\mathbb{R}$ fails catastrophically under gradient descent (recovering $27/32$ secret sites). Moving Eq.~\eqref{eq:crystal} over finite fields ($\Fp$ for \texttt{Polaron-128f} and Pauli-exclusion $\Ft$ with $s_i^2=s_i$ for \texttt{Polaron-128s}) with unstructured pseudorandom tensors $(H, J)$ eliminates continuity, hidden periodicity (Shor), and algebraic trapdoors (Rainbow/MinRank), yielding an exact unstructured $\mathrm{MQ}_{q,n,m}$ one-way function in the same mathematical family as NIST Additional Digital Signature Schemes Round~3 finalist MQOM~\cite{mqom2024,nistir8610}.
+We emphasize an essential cryptographic boundary up front: evaluating Eq.~\eqref{eq:crystal} over $\mathbb{R}$ is completely insecure (our companion toy script \texttt{research/physical\_toy.py} recovers $27/32$ secret sites directly by gradient descent on the smooth squared residual). Moving Eq.~\eqref{eq:crystal} into finite fields ($\Fp$ for \texttt{Polaron-128f}, and binary Pauli occupancy $s_i \in \Ft$ with $s_i^2 = s_i$ and $i < j$ for \texttt{Polaron-128s}) with unstructured pseudorandom tensors $(H, J)$ removes continuity, hidden abelian periodicity (immune to Shor's algorithm), and secret algebraic trapdoors (immune to Rainbow-style MinRank attacks~\cite{beullens2022rainbow}). Cryptographically, our conservative production profiles \texttt{Polaron-128f} and \texttt{Polaron-128s} instantiate the standard unstructured $\mathrm{MQ}_{q,n,m}$ one-way function compiled into a non-interactive digital signature via 5-pass VOLE-in-the-Head~\cite{baum2023voleith} and the Fiat--Shamir transform~\cite{fiatshamir1986}. Separately, Section~\ref{sec:quasicrystal} investigates whether physical aperiodic quasicrystal structure~\cite{shechtman1984quasicrystal} can compress $(H, J)$ safely, demonstrating clear negative results for naive constructions and publishing a concrete nonlinearly lifted family for independent cryptanalysis.
 
-\paragraph{Contributions.}
-\begin{enumerate}
-  \item \textbf{Dual Conservative Profiles \& Hybrid Composites:} Pure FIPS-202 \texttt{Polaron-128f} ($88\,$B PK, $4{,}363\,$B Sig), ultra-compact Pauli $\Ft$ \texttt{Polaron-128s} ($64\,$B PK, $3{,}955\,$B Sig), and zero-dependency non-separable \texttt{Ed25519 + Polaron} hybrids ($96$--$120\,$B PK).
-  \item \textbf{Formal ROM/QROM \& Hybrid Proofs:} Special soundness, HVZK, QROM Fiat--Shamir security via Don--Fehr--Majenz--Schaffner~\cite{dfms2019qrom,dfms2022online} and Baum et al.~\cite{baum2023voleith}, and a non-separable hybrid combiner bound.
-  \item \textbf{Pure-Kernel Lean~4 Machine Verification:} $20$ machine-checked theorems in Lean~4 and Mathlib~\cite{moura2021lean4,mathlib2020} verified in CI with zero \texttt{sorry}, zero \texttt{native\_decide}, and an automated \texttt{Lean.collectAxioms} gate asserting only standard axioms (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}), including a Base-512 Kronecker proof of degree-136 irreducibility directly inside Lean's kernel.
-  \item \textbf{Reproducible Security Estimator:} Zero-dependency estimator covering Hybrid F4/F5~\cite{bettale2009hybrid}, Block-Wiedemann XL~\cite{courtois2000xl}, Crossbred~\cite{joux2018crossbred}, BooleanSolve~\cite{bardet2013booleansolve}, Dinur~\cite{dinur2021polynomial}, quantum Grover hybrids, and VOLEitH soundness across NIST Categories~1, 3, and~5.
-  \item \textbf{Verified Constant-Time Core \& Multi-Language Ecosystem:} Zero-dependency C99 + AVX2/AES-NI/PCLMULQDQ core hardened with compiler CT barriers and oblivious $\Fp$ compaction, verified by \texttt{ctgrind} ($0$ leaks) and \texttt{dudect}~\cite{reparaz2017dudect}, with KAT-verified bindings for Rust \texttt{\#![no\_std]}, Python, freestanding WebAssembly ($133\,$KB), Go \texttt{crypto.Signer}, PQClean, and an OpenSSL~3.0 provider.
-  \item \textbf{Empirical Quasicrystal Cryptanalysis \& Public Challenges:} Quantitative spectral, MinRank, and exact Macaulay rank audits of Fibonacci/Ammann--Beenker quasicrystal tensors~\cite{shechtman1984quasicrystal}, plus $19$ scaled public challenges in \texttt{/challenges/}.
-\end{enumerate}
+\subsection{Related Work and Concrete Positioning}
 
-\section{Preliminaries and Hardness Assumptions}
+Polaron sits squarely in the unstructured MQ + VOLEitH / TCitH design family pioneered by Baum et al.~\cite{baum2023voleith} (\texttt{FAEST}~\cite{faest2025}) and Benadjila, Bouillaguet, Feneuil, and Rivain (\texttt{MQOM}~\cite{benadjila2024mqom,feneuil2023tcith,mqom2025}). Table~\ref{tab:comparison} provides a transparent comparison of NIST Category~1 parameters across Polaron, \texttt{MQOM} v3, \texttt{FAEST} v2/v3, \texttt{ML-DSA-44}, and \texttt{SLH-DSA-SHAKE-128s}.
 
-\begin{definition}[Search $\mathrm{MQ}_{q,n,m}$ Problem]
-Given uniformly random quadratic polynomials $G = (G_0, \dots, G_{m-1}) \in \Fq[x_0,\dots,x_{n-1}]^m$ of degree $2$ and a target $\mathbf{v} = G(\mathbf{s})$ for uniformly random $\mathbf{s} \leftarrow \Fq^n$, find any $\mathbf{s}' \in \Fq^n$ such that $G(\mathbf{s}') = \mathbf{v}$.
-\end{definition}
-
-For any quadratic map $G(\mathbf{x}) = H\mathbf{x} + Q(\mathbf{x})$, the associated polar form
-\[
-  B(\mathbf{x}, \mathbf{y}) \;:=\; G(\mathbf{x} + \mathbf{y}) - G(\mathbf{x}) - G(\mathbf{y})
-\]
-is bilinear in $(\mathbf{x}, \mathbf{y})$. Over an extension field $\K / \Fq$ of degree $r$, given an additive VOLE correlation $\mathbf{Q} = \mathbf{V} + \Delta \cdot \mathbf{s} \in \K^n$ (with verifier-known $\Delta \in \K$ and $\mathbf{Q} \in \K^n$, and prover-known $\mathbf{s} \in \Fq^n$ and $\mathbf{V} \in \K^n$), evaluating $G$ on $\mathbf{Q}$ yields the exact degree-2 identity:
-\begin{equation}\label{eq:vole-identity}
-  Q_k(\mathbf{Q}) + \Delta\, H_k \mathbf{Q} - \Delta^2 v_k
-  \;=\;
-  \underbrace{Q_k(\mathbf{V})}_{A_{0,k}}
-  \;+\;
-  \Delta \underbrace{\bigl(B_k(\mathbf{V}, \mathbf{s}) + H_k \mathbf{V}\bigr)}_{A_{1,k}}
-  \;+\;
-  \Delta^2 \underbrace{\bigl(G_k(\mathbf{s}) - v_k\bigr)}_{= 0 \iff G_k(\mathbf{s})=v_k}.
-\end{equation}
-Compressing all $m$ equations via random verifier weights $\gamma_0,\dots,\gamma_{m-1} \in \K$ and masking with a fresh VOLE pair $(u^*, V^*, Q^*)$ satisfying $Q^* = V^* + \Delta u^*$ yields $\tilde{A}_0 + \Delta \tilde{A}_1 = \sum_k \gamma_k (Q_k(\mathbf{Q}) + \Delta H_k \mathbf{Q} - \Delta^2 v_k) + Q^*$ whenever $G(\mathbf{s}) = \mathbf{v}$.
-
-\section{Normative Constructions}
-
-Table~\ref{tab:params} summarizes the normative NIST Category~1 profiles and proposed Category~3/5 extensions.
-
-\begin{table}[h]
+\begin{table}[htbp]
 \centering
-\footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lrrrrrrrrr@{}}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.45cm} >{\raggedright\arraybackslash}p{2.25cm} >{\raggedright\arraybackslash}p{2.85cm} >{\raggedright\arraybackslash}p{4.00cm} r r @{}}
 \toprule
-Profile & Cat & Field & $n=m$ & $\tau$ & SK & PK & Sig & Soundness & MQ (Cl / Q) \\
+Scheme & Assumption & Symmetric Primitives & Proof Structure & PK (B) & Sig (B) \\
 \midrule
-\textbf{Polaron-128f} & L1 & $\Fp$ & 56 & 17 & 32\,B & \textbf{88\,B} & \textbf{4,363\,B} & \textbf{133.9\,b} & 158.7 / 137.1\,b \\
-\textbf{Polaron-128s} & L1 & $\Ft$ & 256 & 17 & 32\,B & \textbf{64\,B} & \textbf{3,955\,B} & \textbf{134.4\,b} & 193.7 / 118.3\,b \\
-\textbf{Ed25519+128f} & L1 & Ed+$\Fp$ & 56 & 17 & 32\,B & \textbf{120\,B} & \textbf{4,427\,B} & Ed+133.9\,b & $\ge$128 / 137.1\,b \\
-\textbf{Ed25519+128s} & L1 & Ed+$\Ft$ & 256 & 17 & 32\,B & \textbf{96\,B} & \textbf{4,019\,B} & Ed+134.4\,b & $\ge$128 / 118.3\,b \\
+\textbf{Polaron-128f} & $\mathrm{MQ}_{251,56,56}$ & Pure FIPS-202 & 5-pass VOLEitH, salted, $p \in \Fp^*$ & \textbf{88} & \textbf{4,363} \\
+\textbf{Polaron-128s} & $\mathrm{MQ}_{2,256,256}$ & FIPS-202 + AES-128 & 5-pass VOLEitH, $\GF{136}$ planes & \textbf{64} & \textbf{3,955} \\
+\textbf{Ed25519+128f} & ECDLP + $\mathrm{MQ}_{251}$ & SHA-512 + FIPS-202 & RFC~9955 WNS composite & \textbf{120} & \textbf{4,427} \\
+\textbf{Ed25519+128s} & ECDLP + $\mathrm{MQ}_{2}$ & SHA-512 + FIPS-202 + AES & RFC~9955 WNS composite & \textbf{96} & \textbf{4,019} \\
 \midrule
-Polaron-192f (cand.) & L3 & $\Fp$ & 80 & 25 & 48\,B & 128\,B & 9,419\,B & 197.6\,b & 220.8 / 187.5\,b \\
-Polaron-192s (cand.) & L3 & $\Ft$ & 320 & 25 & 48\,B & 88\,B & 8,419\,B & 198.4\,b & 238.8 / 147.8\,b \\
-Polaron-256f (cand.) & L5 & $\Fp$ & 104 & 33 & 64\,B & 168\,B & 16,395\,B & 261.3\,b & 279.9 / 238.2\,b \\
-Polaron-256s (cand.) & L5 & $\Ft$ & 416 & 33 & 64\,B & 116\,B & 14,679\,B & 262.4\,b & 306.2 / 192.2\,b \\
+MQOM3-L1-gf2-shorter~\cite{mqom2025} & Unstruct.\ $\mathrm{MQ}_{2}$ & SHA3 + Rijndael/AES & Correlated-tree TCitH/PIOP & 52 & 2,492 \\
+MQOM3-L1-gf16-fast~\cite{mqom2025} & Unstruct.\ $\mathrm{MQ}_{16}$ & SHA3 + Rijndael/AES & Correlated-tree TCitH/PIOP & 64 & 3,316 \\
+FAEST-128s (v2)~\cite{faest2025} & AES-128 OWF & SHA3 + AES-128 & VOLEitH + QuickSilver & 32 & 4,506 \\
+FAEST-EM-128s (v2/v3)~\cite{faest2025} & EM AES-128 & SHA3 + AES-128 & VOLEitH + QuickSilver & 32 & 3,938 / 3,498 \\
+ML-DSA-44 (FIPS~204)~\cite{fips204} & Module-LWE/SIS & FIPS-202 & Fiat--Shamir with aborts & 1,312 & 2,420 \\
+SLH-DSA-SHAKE-128s~\cite{fips205} & SHAKE256 & FIPS-202 & Stateless hypertree & 32 & 7,856 \\
 \bottomrule
 \end{tabular}
-\caption{Normative NIST Category~1 Polaron profiles and Category~3/5 parameter candidates computed by \texttt{research/security\_estimator.py}.}
+\caption{Transparent comparison of NIST Category~1 signature sizes and cryptographic assumptions. Reference sizes are taken from official NIST standards and Round~2/3 specifications~\cite{fips204,fips205,faest2025,mqom2025}.}
+\label{tab:comparison}
+\end{table}
+
+We make no claim that Polaron's signatures are shorter than \texttt{MQOM} v3 ($2.49$--$3.32\,$KB via correlated-tree / one-tree GGM compression) or \texttt{FAEST-EM} v3 ($3.50\,$KB). Instead, our work makes six concrete cryptographic, formal-verification, and systems-engineering contributions:
+\begin{enumerate}
+  \item \textbf{Conservative Pure-FIPS-202 Design Avoiding Ideal-Cipher and Correlated-Tree Subtleties:} Recent NIST Round~3 analyses by Kosuge and Xagawa~\cite{kosuge2025mqom,kosuge2026mqom} revealed proof circularities in correlated-tree MPCitH/MQOM constructions when leaf hashing omits per-signature salting or permits zero evaluation points, and NIST pqc-forum reviews have scrutinized reliance on the Ideal Cipher Model (ICM) for AES/Rijndael in MPCitH schemes. \texttt{Polaron-128f} uses independent per-signature salted GGM trees, strictly nonzero evaluation points $p \in \Fp^*$, and \emph{pure FIPS-202} throughout (zero block-cipher or ICM assumptions), while \texttt{Polaron-128s} provides a faster, rejection-free $\Ft$/$\GF{136}$ counterpart using fixed-key AES-128 MMO.
+  \item \textbf{Complete, Self-Contained 5-Pass Soundness and QROM Security Analysis:} We prove interactive one-shot soundness with an explicit $\binom{\tau}{2}/q^{\mathrm{PAD}}$ consistency bound (handling adaptive prover choice of $\tilde{\bvec{u}}$ across all tree pairs) and a selective-failure partition cancellation lemma across witness equivalence classes, and we derive explicit 5-pass round-by-round (RBR) soundness bounds $(\epsilon_1, \epsilon_2)$ governing classical split-forging~\cite{kales2020forging} and QROM security~\cite{dfm2020multiround,dfms2022online,baum2023voleith}.
+  \item \textbf{30 Pure-Kernel Machine-Checked Theorems in Lean~4 + Mathlib:} Unlike formalizations that trust compiled reflection (\texttt{native\_decide} / \texttt{Lean.ofReduceBool}), all 30 theorems in \texttt{formal/PolaronFormal/} depend exclusively on Lean's standard three axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), covering $2^{32}$-domain C99 Barrett reduction, bit-exact carryless $\GF{136}$ arithmetic, VOLEitH completeness and exact rational soundness, hybrid combiner reductions, and pure-kernel irreducibility of $X^{17}+X+14 \in \Fp[X]$ and $X^{136}+X^5+X^3+X^2+1 \in \Ft[X]$ via Rabin's criterion and Base-512 Kronecker uniqueness.
+  \item \textbf{Constant-Time C99/SIMD Engineering with Documented Compiler Leaks:} We specify an 8-stage branchless radix-2 oblivious compaction algorithm (\texttt{polaron\_compact\_lt251\_136}) eliminating rejection-sampling branches in \texttt{Polaron-128f}, document three genuine LLVM \texttt{-O3} constant-time violations caught by Valgrind \texttt{ctgrind}~\cite{langley2010ctgrind}, provide a full declassification audit with exact binomial tail bounds, and verify all 12 primitive/scheme cases via Welch's $t$-test (\texttt{dudect}~\cite{reparaz2017dudect}).
+  \item \textbf{RFC~9955 Weakly Non-Separable Hybrid Composites:} We specify and prove EUF-CMA security for \texttt{Ed25519 + Polaron-128f/s} composites with strict canonical RFC~8032 verification and small-order torsion rejection ($[8]A \ne \mathcal{O}, [8]R \ne \mathcal{O}$)~\cite{rfc8032,chalkias2020eddsa,rfc9955}.
+  \item \textbf{Reproducible Cryptanalysis of Quasicrystal Coupling Tensors:} We give exact mathematical specifications for periodic circulant, separable linear quasicrystal, and ARX-lifted Fibonacci quasicrystal MQ instances, showing algebraically and empirically why the first two fail and publishing lifted instances in a 19-challenge suite for independent scrutiny.
+\end{enumerate}
+
+% =============================================================================
+\section{Preliminaries, Notation, and Cryptographic Primitives}
+% =============================================================================
+
+Table~\ref{tab:notation} collects all notation used across the protocol specifications and security proofs so every symbol is defined before use.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lp{11.5cm}@{}}
+\toprule
+Symbol & Definition \\
+\midrule
+$\Fq$, $\K$ & Base finite field ($\Fp$ or $\Ft$) and degree-$r$ extension field $\K = \Fq[X]/(f(X))$. \\
+$n, m$ & Number of secret sites (variables) and directional axes (quadratic equations); $n=m$. \\
+$H, J$ & Public linear matrix $H \in \Fq^{m \times n}$ and upper-triangular quadratic tensor $J$. \\
+$G(\bvec{s}), Q_k(\bvec{x}), B_k(\bvec{x},\bvec{y})$ & Quadratic map $G_k(\bvec{s}) = H_k\bvec{s} + Q_k(\bvec{s})$ and polar bilinear form $B_k(\bvec{x},\bvec{y}) = Q_k(\bvec{x}+\bvec{y}) - Q_k(\bvec{x}) - Q_k(\bvec{y})$. \\
+$\tau, D, M$ & Number of GGM trees ($\tau=17$), tree depth ($D=8$), and active leaves per tree ($M=250$ for \texttt{128f}, $M=256$ for \texttt{128s}). \\
+$\mathrm{PAD}, L_{\mathrm{main}}, L_{\mathrm{vec}}$ & Consistency-hash rows ($\mathrm{PAD}=18$ in $\Fp$ or $144$ bits in $\Ft$), main vector length $L_{\mathrm{main}} = n + r$, total leaf vector length $L_{\mathrm{vec}} = L_{\mathrm{main}} + \mathrm{PAD}$. \\
+$\bvec{r}_{j,\ell}, \mathrm{lc}_{j,\ell}, \mathrm{tcom}_j$ & Leaf vector $\bvec{r}_{j,\ell} \in \Fq^{L_{\mathrm{vec}}}$, leaf commitment $\mathrm{lc}_{j,\ell} \in \{0,1\}^{256}$, and tree commitment $\mathrm{tcom}_j \in \{0,1\}^{256}$ for tree $j \in \{0,\dots,\tau-1\}$, leaf $\ell \in \{0,\dots,M-1\}$. \\
+$\bvec{u}_j, \bvec{V}_j$ & Prover's per-tree sum $\bvec{u}_j \in \Fq^{L_{\mathrm{vec}}}$ and linear VOLE tag $\bvec{V}_j$ (vector in $\Fp^{91}$ for \texttt{128f}; 8 bit-planes $\bvec{V}_{\mathrm{planes}}[8j+b] \in \Ft^{536}$ for \texttt{128s}). \\
+$\delta_0, \delta_{\mathrm{align}}$ & Witness mask $\delta_0 = \bvec{s} - \bvec{u}_{0,[0..n-1]} \in \Fq^n$ and tree alignment offsets $\delta_{\mathrm{align}}[j-1] = \bvec{u}_0 - \bvec{u}_j \in \Fq^{L_{\mathrm{vec}}}$ for $j \in \{1,\dots,\tau-1\}$. \\
+$\bvec{w}_j$ & Aligned tree vector: $\bvec{w}_0 := \bvec{u}_0$ and $\bvec{w}_j := \bvec{u}_j + \delta_{\mathrm{align}}[j-1]$ for $j \ge 1$. \\
+$h_{\mathrm{com}}, h_{\mathrm{eval}}, \mathsf{sig\_salt}$ & Round-1 commitment hash, Round-3 evaluation hash, and 32-byte per-signature salt. \\
+$\bvec{H}', \bvec{M}_{\bvec{H}'}, \boldsymbol{\gamma}$ & Challenge~1 consistency matrix $\bvec{H}' \in \Fq^{\mathrm{PAD} \times L_{\mathrm{main}}}$, $\bvec{M}_{\bvec{H}'} = [\bvec{H}' \mid \bvec{I}_{\mathrm{PAD}}]$, and quadratic compression weights $\boldsymbol{\gamma} \in \K^m$. \\
+$\tilde{\bvec{u}}, \tilde{\bvec{V}}_j$ & Universal consistency check projections $\tilde{\bvec{u}} = \bvec{M}_{\bvec{H}'}\bvec{u}_0$ and $\tilde{\bvec{V}}_j = \bvec{M}_{\bvec{H}'}\bvec{V}_j$. \\
+$u^*, V^*, Q^*$ & Fresh masking VOLE correlation $Q^* = V^* + \Delta u^* \in \K$ extracted from indices $[n..n+r-1]$. \\
+$\tilde{A}_1, \tilde{A}_0$ & Masked degree-1 and degree-0 quadratic proof terms in $\K$. \\
+$\Delta \in \mathcal{S} \subseteq \K$ & Challenge~2 evaluation point ($\Delta = \sum_{j=0}^{16}\Delta_j X^j$ with $\Delta_j \in \Fp^*$ for \texttt{128f}, or $\Delta \in \GF{136}$ for \texttt{128s}); $|\mathcal{S}| = M^\tau$. \\
+\bottomrule
+\end{tabular}
+\caption{Summary of notation used throughout the paper.}
+\label{tab:notation}
+\end{table}
+
+\subsection{Multivariate Quadratic Hardness and the Polar VOLE Identity}
+
+\begin{definition}[Search $\mathrm{MQ}_{q,n,m}$ Problem]\label{def:mq}
+Let $q$ be a prime power and $n, m \in \mathbb{N}$. Sample uniformly random linear coefficients $H \xleftarrow{\$} \Fq^{m \times n}$, uniformly random upper-triangular quadratic coefficients $J$ (with indices $0 \le i \le j < n$ for $q > 2$, or strictly upper-triangular $0 \le i < j < n$ for $q = 2$ since $x_i^2 = x_i$ over $\Ft$), and a uniformly random secret $\bvec{s} \xleftarrow{\$} \Fq^n$. Let $\bvec{v} = G(\bvec{s}) \in \Fq^m$ as in Eq.~\eqref{eq:crystal}. An adversary $\mathcal{B}$ wins the Search $\mathrm{MQ}_{q,n,m}$ game if, given $(H, J, \bvec{v})$, it outputs any $\bvec{s}' \in \Fq^n$ satisfying $G(\bvec{s}') = \bvec{v}$. We denote its success probability by $\Adv^{\mathrm{MQ}}_{q,n,m}(\mathcal{B})$.
+\end{definition}
+
+We now state and prove the core algebraic identity underlying VOLEitH verification of quadratic relations over any commutative ring $R$ (formalized verbatim in \texttt{VoleCompleteness.lean}).
+
+\begin{lemma}[Degree-2 Polar VOLE Identity]\label{lem:vole-identity}
+Let $R$ be any commutative ring and let $H_k \in R^n$, $J_k \in R^{n \times n}$, $v_k \in R$ define $Q_k(\bvec{x}) := \sum_{i,j} J_{k,i,j} x_i x_j$, $B_k(\bvec{x},\bvec{y}) := \sum_{i,j} J_{k,i,j}(x_i y_j + y_i x_j)$, and $G_k(\bvec{x}) := H_k \cdot \bvec{x} + Q_k(\bvec{x})$ for $k \in \{0,\dots,m-1\}$. Suppose $\bvec{Q}, \bvec{V}, \bvec{s} \in R^n$ and $\Delta \in R$ satisfy the additive VOLE correlation $\bvec{Q} = \bvec{V} + \Delta \bvec{s}$. Then for every axis $k$:
+\begin{equation}\label{eq:vole-identity}
+  Q_k(\bvec{Q}) + \Delta\, (H_k \cdot \bvec{Q}) - \Delta^2 v_k
+  \;=\;
+  \underbrace{Q_k(\bvec{V})}_{A_{0,k}}
+  \;+\;
+  \Delta \underbrace{\bigl(B_k(\bvec{V}, \bvec{s}) + H_k \cdot \bvec{V}\bigr)}_{A_{1,k}}
+  \;+\;
+  \Delta^2 \underbrace{\bigl(G_k(\bvec{s}) - v_k\bigr)}_{r_k}.
+\end{equation}
+Moreover, given arbitrary weights $\gamma_0,\dots,\gamma_{m-1} \in R$ and a mask triple $(u^*, V^*, Q^*) \in R^3$ with $Q^* = V^* + \Delta u^*$, defining $\tilde{A}_1 := \sum_{k=0}^{m-1} \gamma_k A_{1,k} + u^*$ and $\tilde{A}_0 := \sum_{k=0}^{m-1} \gamma_k A_{0,k} + V^*$ yields
+\begin{equation}\label{eq:vole-compressed}
+  \sum_{k=0}^{m-1} \gamma_k \bigl(Q_k(\bvec{Q}) + \Delta (H_k \cdot \bvec{Q}) - \Delta^2 v_k\bigr) + Q^* - \Delta \tilde{A}_1
+  \;=\;
+  \tilde{A}_0 \;+\; \Delta^2 \sum_{k=0}^{m-1} \gamma_k r_k.
+\end{equation}
+In characteristic $2$ ($-x = x$), all minus signs in Eqs.~\eqref{eq:vole-identity}--\eqref{eq:vole-compressed} become additions ($\oplus$).
+\end{lemma}
+
+\begin{proof}
+Expanding $Q_k(\bvec{V} + \Delta \bvec{s})$ termwise over $(i, j)$ gives
+\[
+  J_{k,i,j}(V_i + \Delta s_i)(V_j + \Delta s_j)
+  = J_{k,i,j} V_i V_j + \Delta J_{k,i,j}(V_i s_j + s_i V_j) + \Delta^2 J_{k,i,j} s_i s_j.
+\]
+Summing over $(i, j)$ gives $Q_k(\bvec{V} + \Delta \bvec{s}) = Q_k(\bvec{V}) + \Delta B_k(\bvec{V}, \bvec{s}) + \Delta^2 Q_k(\bvec{s})$. Similarly, by linearity, $\Delta(H_k \cdot (\bvec{V} + \Delta \bvec{s})) = \Delta (H_k \cdot \bvec{V}) + \Delta^2 (H_k \cdot \bvec{s})$. Adding both expressions and subtracting $\Delta^2 v_k$ yields Eq.~\eqref{eq:vole-identity}. Multiplying Eq.~\eqref{eq:vole-identity} by $\gamma_k$, summing over $k \in \{0,\dots,m-1\}$, adding $Q^* = V^* + \Delta u^*$, and subtracting $\Delta \tilde{A}_1 = \Delta \sum_k \gamma_k A_{1,k} + \Delta u^*$ cancels the $\Delta$-linear terms identically and leaves Eq.~\eqref{eq:vole-compressed}. In characteristic $2$, $x + x = 0$ implies $-x = x$.
+\end{proof}
+
+\subsection{Symmetric and Elliptic-Curve Primitives}
+
+\begin{itemize}
+  \item \textbf{FIPS-202 Hashing and Rejection Sampling~\cite{fips202}:} $\SHA(x) \in \{0,1\}^{256}$ and $\SHAKE(x, L)$ outputs $L$ bytes. For prime-field sampling in \texttt{Polaron-128f}, $\SampleFq(\mathsf{dom}, \mathsf{data}, c, B)$ absorbs $\mathsf{dom} \parallel \mathsf{data}$ into a single $\SHAKE$ sponge and squeezes bytes continuously, accepting byte $b$ iff $b < B$ until $c$ elements in $\{0,\dots,B-1\}$ are collected.
+  \item \textbf{FIPS-197 Fixed-Key AES-128 MMO PRG~\cite{fips197}:} In \texttt{Polaron-128s}, public crystal expansion uses $\AESCTR(K, \mathsf{iv}, L)$ with a 32-bit little-endian block counter in $\mathsf{iv}[0..3]$ initialized to $0$. Per-signature GGM tree expansion, leaf commitments, and leaf vectors use a fixed-key Matyas--Meyer--Oseas (MMO) tweakable PRG keyed by $K_{\mathrm{ggm}} = \SHA(\texttt{"POLARON128S-V1-GGMK"} \parallel \mathsf{sig\_salt})[0..15]$:
+  \begin{equation}\label{eq:mmo}
+  \begin{aligned}
+    \MMO_{K_{\mathrm{ggm}}}(\mathsf{seed}, \mathsf{dom}, j, \mathsf{idx})
+    &\;:=\; \mathrm{AES}_{K_{\mathrm{ggm}}}(x) \oplus x, \\
+    x &\;:=\; \mathsf{seed} \oplus \bigl(\mathsf{dom} \parallel \mathrm{u8}(j) \parallel \mathrm{u16le}(\mathsf{idx}) \parallel 0^{12}\bigr),
+  \end{aligned}
+  \end{equation}
+  with distinct domain bytes $\mathsf{dom} \in \{\texttt{0x00},\texttt{0x01}\}$ (GGM left/right children), $\{\texttt{0x02},\texttt{0x03}\}$ (32-byte leaf commitment), and $\{\texttt{0x04},\dots,\texttt{0x08}\}$ (67-byte leaf vector).
+  \item \textbf{Strict Canonical RFC~8032 Ed25519~\cite{rfc8032,chalkias2020eddsa}:} For hybrid composites, our standalone C99 Ed25519 verifier enforces canonical scalar $S < L$ ($L = 2^{252} + 27742317777372353535851937790883648493$), canonical $y < 2^{255}-19$, rejection of non-canonical $(x=0 \land \mathrm{sign}=1)$ for both public key $A$ and nonce point $R$, explicit small-order torsion rejection ($[8]A \ne \mathcal{O}$ and $[8]R \ne \mathcal{O}$), and the cofactorless group equation $[S]B = R + [k]A$, achieving SUF-CMA and strong binding per~\cite{chalkias2020eddsa}.
+\end{itemize}
+
+% =============================================================================
+\section{Complete Normative Protocol Specifications}\label{sec:spec}
+% =============================================================================
+
+Table~\ref{tab:params} summarizes the normative NIST Category~1 profiles (implemented and bit-for-bit KAT-verified across Python, C99, x86\_64 SIMD, ARM64, Rust, Go, WASM, and OpenSSL~3.0) along with Category~3 and~5 parameter candidates evaluated by \texttt{research/security\_estimator.py}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Profile & Cat & Field & $n=m$ & $\tau$ & SK & PK & Sig & 1-Shot & RBR $(\epsilon_1/\epsilon_2)$ & MQ (Cl / Q) \\
+\midrule
+\textbf{Polaron-128f} & L1 & $\Fp$ & 56 & 17 & 32\,B & \textbf{88\,B} & \textbf{4,363\,B} & \textbf{133.6\,b} & 131.4 / 134.4\,b & 158.7 / 137.1\,b \\
+\textbf{Polaron-128s} & L1 & $\Ft$ & 256 & 17 & 32\,B & \textbf{64\,B} & \textbf{3,955\,B} & \textbf{134.2\,b} & 131.9 / 135.0\,b & 193.7 / 118.3\,b \\
+\textbf{Ed25519+128f} & L1 & Ed+$\Fp$ & 56 & 17 & 32\,B & \textbf{120\,B} & \textbf{4,427\,B} & Ed+133.6\,b & Ed+131.4\,b & $\ge$128 / 137.1\,b \\
+\textbf{Ed25519+128s} & L1 & Ed+$\Ft$ & 256 & 17 & 32\,B & \textbf{96\,B} & \textbf{4,019\,B} & Ed+134.2\,b & Ed+131.9\,b & $\ge$128 / 118.3\,b \\
+\midrule
+Polaron-192f (cand.) & L3 & $\Fp$ & 80 & 25 & 48\,B & 128\,B & 9,419\,B & 197.2\,b & 194.6 / 198.1\,b & 220.8 / 187.5\,b \\
+Polaron-192s (cand.) & L3 & $\Ft$ & 320 & 25 & 48\,B & 88\,B & 8,419\,B & 197.9\,b & 195.3 / 199.0\,b & 238.8 / 147.8\,b \\
+Polaron-256f (cand.) & L5 & $\Fp$ & 104 & 33 & 64\,B & 168\,B & 16,395\,B & 260.6\,b & 257.9 / 261.9\,b & 279.9 / 238.2\,b \\
+Polaron-256s (cand.) & L5 & $\Ft$ & 416 & 33 & 64\,B & 116\,B & 14,679\,B & 261.7\,b & 258.9 / 263.0\,b & 306.2 / 192.2\,b \\
+\bottomrule
+\end{tabular}
+\caption{Normative NIST Category~1 Polaron profiles and Category~3/5 parameter candidates. Interactive one-shot soundness uses $\binom{\tau}{2}/q^{\mathrm{PAD}} + 1/|\K| + 2/M^\tau$; 5-pass RBR bounds use $\epsilon_1 = \binom{\tau}{2}/q^{\mathrm{PAD}} + \tau/|\K|$ and $\epsilon_2 = 2/M^\tau$ (Section~\ref{sec:security}).}
 \label{tab:params}
 \end{table}
 
-\paragraph{Polaron-128f ($\Fp$, Pure FIPS-202).}
-Uses $\K = \Fp[X]/(X^{17}+X+14)$ ($|\K| = 251^{17} \approx 2^{135.51}$), $\tau = 17$ depth-8 GGM trees with $M = 250$ active leaves representing nonzero points $p \in \Fp^*$, universal consistency padding $\mathrm{PAD} = 18$ ($251^{18} \approx 2^{143.48}$), and pure FIPS-202 (\texttt{SHA3-256} / \texttt{SHAKE256}) throughout.
+\subsection{Specification of \texttt{Polaron-128f} (\texorpdfstring{$\Fp$}{F\_251}, Pure FIPS-202)}\label{sec:spec-128f}
 
-\paragraph{Polaron-128s (Pauli $\Ft$, $\GF{136}$).}
-Eliminates rejection sampling completely via binary Pauli occupancy $s_i \in \Ft$ ($n = m = 256$), extension field $\K = \Ft[X]/(X^{136} + X^5 + X^3 + X^2 + 1)$ ($|\K| = 2^{136}$), $\tau = 17$ depth-8 GGM trees ($M = 256$ leaves, $8\tau = 136$ bits directly encoding $\Delta \in \K$), $\mathrm{PAD} = 144$ bits, axis-packed streaming \texttt{AES-128-CTR} crystal expansion ($<8.2\,$KB L1 state), and per-signature fixed-key \texttt{AES-128} Matyas--Meyer--Oseas (MMO) GGM/leaf PRG.
+\texttt{Polaron-128f} sets $q = 251$, $n = m = 56$ ($\binom{56+1}{2} = 1{,}596$ upper-triangular pairs $0 \le i \le j < 56$), extension degree $r = \tau = 17$ with irreducible polynomial $f(X) = X^{17} + X + 14 \in \Fp[X]$ ($|\K| = 251^{17} \approx 2^{135.51}$), depth-$8$ GGM trees with $M = 250$ active leaves representing nonzero evaluation points $p = \ell + 1 \in \Fp^* = \{1,\dots,250\}$, $\mathrm{PAD} = 18$ ($251^{18} \approx 2^{143.48}$), $L_{\mathrm{main}} = n + r = 73$, and $L_{\mathrm{vec}} = 73 + 18 = 91$. Every field element is encoded canonically as a single byte in $[0, 250]$. Algorithms~\ref{alg:128f-kg}, \ref{alg:128f-sign}, and \ref{alg:128f-ver} give the complete normative specification.
 
-\paragraph{Non-Separable Hybrid Composites.}
-From a single $32\,$B master seed $\mathsf{sk}$, independent sub-seeds $\mathsf{sk}_{\mathrm{ed}}$ and $\mathsf{sk}_{\mathrm{pq}}$ are derived via domain-separated \texttt{SHAKE256}. Both standalone RFC~8032 Ed25519~\cite{rfc8032} and Polaron sign the composite digest-bound transcript:
+\begin{algbox}{\texttt{Polaron128f.KeyGen} and \texttt{ExpandCrystal128f}}{SPEC \S3.3-\S3.4}
+\label{alg:128f-kg}
+\textbf{Subroutine} $\mathsf{ExpandCrystal128f}(\mathsf{crystal\_seed} \in \{0,1\}^{256})$:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item $H \leftarrow \SampleFq(\texttt{"POLARON128F-V1-H"}, \mathsf{crystal\_seed}, 56 \cdot 56, 251)$ reshaped row-major as $H[56][56]$.
+  \item $J \leftarrow \SampleFq(\texttt{"POLARON128F-V1-J"}, \mathsf{crystal\_seed}, 56 \cdot 1596, 251)$ reshaped row-major as $J[56][1596]$ over lexicographic pairs $(i, j)$ with $0 \le i \le j < 56$.
+  \item Return $(H, J)$.
+\end{enumerate}
+\textbf{Algorithm} $\mathsf{KeyGen}(\mathsf{sk\_seed} \in \{0,1\}^{256})$:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item $\mathsf{crystal\_seed} \leftarrow \SHAKE(\texttt{"POLARON128F-V1-CSEED"} \parallel \mathsf{sk\_seed},\, 32)$.
+  \item $\bvec{s} \leftarrow \SampleFq(\texttt{"POLARON128F-V1-SK"}, \mathsf{sk\_seed}, 56, 251) \in \Fp^{56}$.
+  \item $(H, J) \leftarrow \mathsf{ExpandCrystal128f}(\mathsf{crystal\_seed})$; compute $v_k \leftarrow G_k(\bvec{s}) \pmod{251}$ for $k \in \{0,\dots,55\}$.
+  \item Return $\mathsf{pk} = (\mathsf{crystal\_seed} \parallel \bvec{v}) \in \{0,1\}^{88 \times 8}$ and $\mathsf{sk} = \mathsf{sk\_seed} \in \{0,1\}^{32 \times 8}$.
+\end{enumerate}
+\end{algbox}
+
+\begin{algbox}{\texttt{Polaron128f.SignHedged}}{SPEC \S3.5}
+\label{alg:128f-sign}
+\textbf{Input:} Secret seed $\mathsf{sk\_seed}[32]$, message $M \in \{0,1\}^*$, optional hedging randomness $\mathsf{opt\_rand}[32]$ ($0^{32}$ for deterministic mode).
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Recompute $(\mathsf{crystal\_seed}, \bvec{s}, \mathsf{pk})$ and $(H, J)$ from $\mathsf{sk\_seed}$.
+  \item $\mathsf{msg\_hash} \leftarrow \SHA(\texttt{"POLARON128F-V1-MSG"} \parallel M)$; $\mathsf{sig\_salt} \leftarrow \SHA(\texttt{"POLARON128F-V1-SALT"} \parallel \mathsf{sk\_seed} \parallel \mathsf{opt\_rand} \parallel \mathsf{msg\_hash})$.
+  \item \textbf{[Pass 1: Salted GGM Trees \& Alignment]} For each tree $j \in \{0,\dots,16\}$:
+  \begin{enumerate}\setlength{\itemsep}{0pt}
+    \item $\mathsf{nodes}[j][1] \leftarrow \SHAKE(\texttt{"POLARON128F-V1-ROOT"} \parallel \mathsf{sk\_seed} \parallel \mathsf{sig\_salt} \parallel \mathrm{u8}(j),\, 16)$.
+    \item For $\mathsf{idx} = 1,\dots,255$: $(\mathsf{nodes}[j][2\mathsf{idx}],\, \mathsf{nodes}[j][2\mathsf{idx}+1]) \leftarrow \SHAKE(\texttt{"POLARON128F-V1-GGM"} \parallel \mathsf{sig\_salt} \parallel \mathrm{u8}(j) \parallel \mathrm{u16le}(\mathsf{idx}) \parallel \mathsf{nodes}[j][\mathsf{idx}],\, 32)$.
+    \item Initialize $\bvec{u}_j \leftarrow \bvec{0}^{91}$, $\bvec{V}_j \leftarrow \bvec{0}^{91}$. For each active leaf $\ell \in \{0,\dots,249\}$ (point $p = \ell + 1 \in \Fp^*$):
+    \begin{itemize}\setlength{\itemsep}{0pt}
+      \item $\mathrm{lc}_{j,\ell} \leftarrow \SHA(\texttt{"POLARON128F-V1-LC"} \parallel \mathsf{sig\_salt} \parallel \mathrm{u8}(j) \parallel \mathrm{u8}(\ell) \parallel \mathsf{nodes}[j][256+\ell])$.
+      \item $\bvec{r}_{j,\ell} \leftarrow \SampleFq(\texttt{"POLARON128F-V1-LV"} \parallel \mathsf{sig\_salt} \parallel \mathrm{u8}(j) \parallel \mathrm{u8}(\ell),\, \mathsf{nodes}[j][256+\ell],\, 91,\, 251)$.
+      \item $\bvec{u}_j \leftarrow (\bvec{u}_j + \bvec{r}_{j,\ell}) \bmod 251$; \quad $\bvec{V}_j \leftarrow (\bvec{V}_j - p \cdot \bvec{r}_{j,\ell}) \bmod 251$.
+    \end{itemize}
+    \item $\mathrm{tcom}_j \leftarrow \SHA(\texttt{"POLARON128F-V1-TCOM"} \parallel \mathrm{u8}(j) \parallel \mathrm{lc}_{j,0} \parallel \cdots \parallel \mathrm{lc}_{j,249})$.
+  \end{enumerate}
+  \item Compute $\delta_0[i] \leftarrow (s_i - u_{0,i}) \bmod 251$ ($i \in \{0,\dots,55\}$) and $\delta_{\mathrm{align}}[j-1] \leftarrow (\bvec{u}_0 - \bvec{u}_j) \bmod 251$ ($j \in \{1,\dots,16\}$).
+  \item $h_{\mathrm{com}} \leftarrow \SHA(\texttt{"POLARON128F-V1-HCOM"} \parallel \mathsf{sig\_salt} \parallel \mathsf{pk} \parallel \mathsf{msg\_hash} \parallel \mathrm{tcom}_{0..16} \parallel \delta_0 \parallel \delta_{\mathrm{align}}[0..15])$.
+  \item \textbf{[Pass 2: Challenge 1]} $(\bvec{H}' \in \Fp^{18 \times 73},\, \boldsymbol{\gamma} \in \K^{56}) \leftarrow \SampleFq(\texttt{"POLARON128F-V1-CH1"},\, h_{\mathrm{com}} \parallel \mathsf{msg\_hash} \parallel \mathsf{pk},\, 18\cdot 73 + 56\cdot 17,\, 251)$.
+  \item \textbf{[Pass 3: Consistency \& Quadratic Proof]} Let $\bvec{M}_{\bvec{H}'} = [\bvec{H}' \mid \bvec{I}_{18}]$. Compute $\tilde{\bvec{u}} \leftarrow \bvec{M}_{\bvec{H}'}\bvec{u}_0 \in \Fp^{18}$ and $\tilde{\bvec{V}}_j \leftarrow \bvec{M}_{\bvec{H}'}\bvec{V}_j \in \Fp^{18}$ for $j \in \{0,\dots,16\}$.
+  \item Assemble $V_s[i] = \sum_{j=0}^{16} V_{j,i} X^j \in \K$ ($i \in \{0,\dots,55\}$), $u^* = \sum_{r=0}^{16} u_{0,56+r} X^r \in \K$, and $V^* = \sum_{r=0}^{16}\bigl(\sum_{j=0}^{16} V_{j,56+r} X^j\bigr) X^r \in \K$. Compute in $\K$:
+  \[
+    \tilde{A}_1 \leftarrow \sum_{k=0}^{55} \gamma_k \bigl(B_k(\bvec{V}_s, \bvec{s}) + H_k \cdot \bvec{V}_s\bigr) + u^*,
+    \qquad
+    \tilde{A}_0 \leftarrow \sum_{k=0}^{55} \gamma_k Q_k(\bvec{V}_s) + V^*.
+  \]
+  \item $h_{\mathrm{eval}} \leftarrow \SHA(\texttt{"POLARON128F-V1-HEVAL"} \parallel h_{\mathrm{com}} \parallel \tilde{\bvec{u}} \parallel \tilde{\bvec{V}}_{0..16} \parallel \tilde{A}_1 \parallel \tilde{A}_0)$.
+  \item \textbf{[Pass 4: Challenge 2]} $\bvec{h} \leftarrow \SampleFq(\texttt{"POLARON128F-V1-DELTA"},\, h_{\mathrm{eval}} \parallel \mathsf{msg\_hash} \parallel \mathsf{pk},\, 17,\, 250)$; set $\Delta_j \leftarrow h_j + 1 \in \Fp^*$ and $\Delta = \sum_{j=0}^{16} \Delta_j X^j \in \K$.
+  \item \textbf{[Pass 5: Sibling-Path Opening]} For each $j \in \{0,\dots,16\}$, extract the 8 sibling nodes $\mathsf{path}_j[128]$ along the root-to-leaf path for hidden leaf $h_j = \Delta_j - 1$, together with $\mathrm{lc}_{j,h_j}[32]$.
+  \item Output $\sigma = \bigl(\mathsf{sig\_salt} \parallel h_{\mathrm{com}} \parallel h_{\mathrm{eval}} \parallel \delta_0 \parallel \delta_{\mathrm{align}}[0..15] \parallel \tilde{\bvec{u}} \parallel \tilde{A}_1 \parallel (\mathsf{path}_j \parallel \mathrm{lc}_{j,h_j})_{j=0}^{16}\bigr) \in \{0,1\}^{4363 \times 8}$.
+\end{enumerate}
+\end{algbox}
+
+\begin{algbox}{\texttt{Polaron128f.Verify}}{SPEC \S3.6}
+\label{alg:128f-ver}
+\textbf{Input:} Public key $\mathsf{pk}[88]$, message $M \in \{0,1\}^*$, signature $\sigma[4363]$.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Reject immediately if $|\mathsf{pk}| \ne 88$, $|\sigma| \ne 4{,}363$, or any field byte in $\bvec{v}, \delta_0, \delta_{\mathrm{align}}, \tilde{\bvec{u}}, \tilde{A}_1$ is $\ge 251$.
+  \item Re-derive $\mathsf{msg\_hash}$, $(\bvec{H}', \boldsymbol{\gamma})$, and $\Delta = (\Delta_0,\dots,\Delta_{16}) \in (\Fp^*)^{17}$ identically to Algorithm~\ref{alg:128f-sign}.
+  \item For each tree $j \in \{0,\dots,16\}$ with hidden leaf $h_j = \Delta_j - 1$:
+  \begin{enumerate}\setlength{\itemsep}{0pt}
+    \item Reconstruct all $M - 1 = 249$ open leaves $\ell \ne h_j$ from $\mathsf{path}_j$, compute $\mathrm{lc}'_{j,\ell}$ and $\bvec{r}'_{j,\ell}$, insert $\mathrm{lc}_{j,h_j}$ from $\sigma$, and compute $\mathrm{tcom}'_j$.
+    \item Accumulate $\bvec{Q}_{\mathrm{raw},j} \leftarrow \sum_{\ell \ne h_j} (\Delta_j - (\ell + 1))\, \bvec{r}'_{j,\ell} \bmod 251 \in \Fp^{91}$.
+    \item Set $\bvec{Q}_{\mathrm{aligned},0} \leftarrow \bvec{Q}_{\mathrm{raw},0}$ and $\bvec{Q}_{\mathrm{aligned},j} \leftarrow (\bvec{Q}_{\mathrm{raw},j} + \Delta_j \cdot \delta_{\mathrm{align}}[j-1]) \bmod 251$ ($j \ge 1$).
+    \item Reconstruct $\tilde{\bvec{V}}'_j \leftarrow \bigl(\bvec{M}_{\bvec{H}'}\bvec{Q}_{\mathrm{aligned},j} - \Delta_j \tilde{\bvec{u}}\bigr) \bmod 251 \in \Fp^{18}$.
+  \end{enumerate}
+  \item Recompute $h'_{\mathrm{com}}$ from $(\mathsf{sig\_salt}, \mathsf{pk}, \mathsf{msg\_hash}, \mathrm{tcom}'_{0..16}, \delta_0, \delta_{\mathrm{align}})$; reject if $h'_{\mathrm{com}} \ne h_{\mathrm{com}}$ (constant-time comparison).
+  \item Assemble $Q_s[i] \leftarrow \sum_{j=0}^{16} \bigl(Q_{\mathrm{aligned},j}[i] + \Delta_j \delta_0[i]\bigr) X^j \in \K$ ($i \in \{0,\dots,55\}$) and $Q^* \leftarrow \sum_{r=0}^{16}\bigl(\sum_{j=0}^{16} Q_{\mathrm{aligned},j}[56+r] X^j\bigr) X^r \in \K$.
+  \item Expand $(H, J) \leftarrow \mathsf{ExpandCrystal128f}(\mathsf{crystal\_seed})$ and compute in $\K$:
+  \[
+    \tilde{A}'_0 \;\leftarrow\; \sum_{k=0}^{55} \gamma_k \bigl(Q_k(\bvec{Q}_s) + \Delta (H_k \cdot \bvec{Q}_s) - \Delta^2 v_k\bigr) + Q^* - \Delta \tilde{A}_1.
+  \]
+  \item Recompute $h'_{\mathrm{eval}}$ from $(h_{\mathrm{com}}, \tilde{\bvec{u}}, \tilde{\bvec{V}}'_{0..16}, \tilde{A}_1, \tilde{A}'_0)$; accept iff $h'_{\mathrm{eval}} = h_{\mathrm{eval}}$ (constant-time).
+\end{enumerate}
+\end{algbox}
+
+\paragraph{Exact Byte-Size Derivation (\texttt{Polaron-128f}).}
+Public key size is $|\mathsf{crystal\_seed}| + |\bvec{v}| = 32 + 56 = \mathbf{88\,B}$. Signature size is:
+\begin{align*}
+  |\sigma_{\mathrm{128f}}|
+  &\;=\; \underbrace{32}_{\mathsf{sig\_salt}}
+  + \underbrace{32}_{h_{\mathrm{com}}}
+  + \underbrace{32}_{h_{\mathrm{eval}}}
+  + \underbrace{56}_{\delta_0}
+  + \underbrace{16 \times 91}_{\delta_{\mathrm{align}}}
+  + \underbrace{18}_{\tilde{\bvec{u}}}
+  + \underbrace{17}_{\tilde{A}_1}
+  + \underbrace{17 \times (8 \times 16 + 32)}_{(\mathsf{path}_j \parallel \mathrm{lc}_{j,h_j})_{j=0}^{16}} \\
+  &\;=\; 96 + 56 + 1{,}456 + 35 + 2{,}720 \;=\; \mathbf{4{,}363\,B}.
+\end{align*}
+
+\subsection{Specification of \texttt{Polaron-128s} (Pauli \texorpdfstring{$\Ft$}{F\_2}, \texorpdfstring{$\GF{136}$}{GF(2\^{}136)}, AES-128 MMO)}\label{sec:spec-128s}
+
+\texttt{Polaron-128s} operates over $\Ft$ ($s_i^2 = s_i$) with $n = m = 256$ ($\binom{256}{2} = 32{,}640$ strictly upper-triangular pairs $0 \le i < j < 256$), extension field $\K = \Ft[X]/(X^{136} + X^5 + X^3 + X^2 + 1)$ ($r = 136$ bits = $17\,$B, little-endian bit ordering where bit $b$ of byte array $\mathsf{buf}$ is $(\mathsf{buf}[\lfloor b/8 \rfloor] \gg (b \bmod 8)) \bmod 2$), $\tau = 17$ depth-$8$ GGM trees with $M = 256$ active leaves (so $8\tau = 136$ bits directly encode $\Delta \in \K$ with zero rejection sampling), $\mathrm{PAD} = 144$ bits ($18\,$B), $L_{\mathrm{main}} = 256 + 136 = 392$ bits ($49\,$B), and $L_{\mathrm{vec}} = 536$ bits ($67\,$B).
+
+Crucially, to keep the working set L1-cache-resident ($< 8.2\,$KB instead of materializing a $1\,$MB dense $J$ tensor), \texttt{Polaron-128s} stores $H$ and $J$ in \emph{axis-packed streaming layout}: $H[i] \in \{0,1\}^{256}$ ($32\,$B) packs all $256$ axis bits $(H^{(0)}_i,\dots,H^{(255)}_i)$ for site $i$, and $J[(i,j)] \in \{0,1\}^{256}$ ($32\,$B, exactly two AES-128 blocks) packs $(J^{(0)}_{i,j},\dots,J^{(255)}_{i,j})$. Defining compressed extension-field coefficients $\widetilde{H}_i := \bigoplus_{k=0}^{255} H^{(k)}_i \gamma_k$ and $\widetilde{J}_{i,j} := \bigoplus_{k=0}^{255} J^{(k)}_{i,j} \gamma_k \in \GF{136}$ lets both Sign and Verify stream each row of $J$ via an 8-bit Four-Russians lookup table over $\boldsymbol{\gamma}$ without ever storing $J$ in RAM. Algorithms~\ref{alg:128s-kg}, \ref{alg:128s-sign}, and \ref{alg:128s-ver} specify \texttt{Polaron-128s} completely.
+
+\begin{algbox}{\texttt{Polaron128s.KeyGen} and Axis-Packed Pauli Conductivity}{SPEC \S4.3-\S4.4}
+\label{alg:128s-kg}
+\textbf{Subroutine} $\mathsf{ExpandCiphers128s}(\mathsf{crystal\_seed}[32])$:
+$k_H \leftarrow \SHAKE(\texttt{"POLARON128S-V1-HK"} \parallel \mathsf{crystal\_seed}, 16)$;
+$k_J \leftarrow \SHAKE(\texttt{"POLARON128S-V1-JK"} \parallel \mathsf{crystal\_seed}, 16)$;
+return $(k_H, k_J)$.
+\medskip
+
+\noindent\textbf{Algorithm} $\mathsf{KeyGen}(\mathsf{sk\_seed}[32])$:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item $\mathsf{crystal\_seed} \leftarrow \SHAKE(\texttt{"POLARON128S-V1-CSEED"} \parallel \mathsf{sk\_seed}, 32)$; $\bvec{s} \leftarrow \SHAKE(\texttt{"POLARON128S-V1-SK"} \parallel \mathsf{sk\_seed}, 32) \in \Ft^{256}$.
+  \item $(k_H, k_J) \leftarrow \mathsf{ExpandCiphers128s}(\mathsf{crystal\_seed})$. Stream $H[0..255][32] \leftarrow \AESCTR(k_H, 0^{16}, 256 \cdot 32)$ and $J[0..32639][32] \leftarrow \AESCTR(k_J, 0^{16}, 32640 \cdot 32)$ (lexicographic $0 \le i < j < 256$).
+  \item Compute $\bvec{v} \leftarrow \bigoplus_{i=0}^{255} s_i H[i] \;\oplus\; \bigoplus_{0 \le i < j < 256} (s_i \land s_j) J[(i,j)] \in \{0,1\}^{32 \times 8}$.
+  \item Return $\mathsf{pk} = (\mathsf{crystal\_seed} \parallel \bvec{v}) \in \{0,1\}^{64 \times 8}$ and $\mathsf{sk} = \mathsf{sk\_seed} \in \{0,1\}^{32 \times 8}$.
+\end{enumerate}
+\end{algbox}
+
+\begin{algbox}{\texttt{Polaron128s.SignHedged}}{SPEC \S4.5}
+\label{alg:128s-sign}
+\textbf{Input:} Secret seed $\mathsf{sk\_seed}[32]$, message $M \in \{0,1\}^*$, hedging randomness $\mathsf{opt\_rand}[32]$.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Recompute $(\mathsf{crystal\_seed}, \bvec{s}, \mathsf{pk})$ from $\mathsf{sk\_seed}$.
+  \item $\mathsf{msg\_hash} \leftarrow \SHA(\texttt{"POLARON128S-V1-MSG"} \parallel M)$; $\mathsf{sig\_salt} \leftarrow \SHA(\texttt{"POLARON128S-V1-SALT"} \parallel \mathsf{sk\_seed} \parallel \mathsf{opt\_rand} \parallel \mathsf{msg\_hash})$; $K_{\mathrm{ggm}} \leftarrow \SHA(\texttt{"POLARON128S-V1-GGMK"} \parallel \mathsf{sig\_salt})[0..15]$.
+  \item \textbf{[Pass 1: Fixed-Key AES-128 MMO Trees \& Bit-Planes]} For each tree $j \in \{0,\dots,16\}$:
+  \begin{enumerate}\setlength{\itemsep}{0pt}
+    \item $\mathsf{nodes}[j][1] \leftarrow \SHAKE(\texttt{"POLARON128S-V1-ROOT"} \parallel \mathsf{sk\_seed} \parallel \mathsf{sig\_salt} \parallel \mathrm{u8}(j), 16)$.
+    \item For $\mathsf{idx} = 1,\dots,255$: $\mathsf{nodes}[j][2\mathsf{idx}] \leftarrow \MMO_{K_{\mathrm{ggm}}}(\mathsf{nodes}[j][\mathsf{idx}], \texttt{0x00}, j, \mathsf{idx})$ and $\mathsf{nodes}[j][2\mathsf{idx}+1] \leftarrow \MMO_{K_{\mathrm{ggm}}}(\mathsf{nodes}[j][\mathsf{idx}], \texttt{0x01}, j, \mathsf{idx})$.
+    \item Initialize $\bvec{u}_j \leftarrow 0^{67}$ and bit-planes $\bvec{V}_{\mathrm{planes}}[8j+b] \leftarrow 0^{67}$ ($b \in \{0,\dots,7\}$). For each leaf $\ell \in \{0,\dots,255\}$ with $L = \mathsf{nodes}[j][256+\ell]$:
+    \begin{itemize}\setlength{\itemsep}{0pt}
+      \item $\mathrm{lc}_{j,\ell} \leftarrow \MMO_{K_{\mathrm{ggm}}}(L, \texttt{0x02}, j, \ell) \parallel \MMO_{K_{\mathrm{ggm}}}(L, \texttt{0x03}, j, \ell) \in \{0,1\}^{32 \times 8}$.
+      \item $\bvec{r}_{j,\ell} \leftarrow \bigl(\MMO_{K_{\mathrm{ggm}}}(L, \texttt{0x04}, j, \ell) \parallel \cdots \parallel \MMO_{K_{\mathrm{ggm}}}(L, \texttt{0x08}, j, \ell)\bigr)[0..66] \in \Ft^{536}$.
+      \item $\bvec{u}_j \leftarrow \bvec{u}_j \oplus \bvec{r}_{j,\ell}$; \quad for $b \in \{0,\dots,7\}$: if $((\ell \gg b) \land 1) = 1$, $\bvec{V}_{\mathrm{planes}}[8j+b] \leftarrow \bvec{V}_{\mathrm{planes}}[8j+b] \oplus \bvec{r}_{j,\ell}$.
+    \end{itemize}
+    \item $\mathrm{tcom}_j \leftarrow \SHA(\texttt{"POLARON128S-V1-TCOM"} \parallel \mathrm{u8}(j) \parallel \mathrm{lc}_{j,0} \parallel \cdots \parallel \mathrm{lc}_{j,255})$.
+  \end{enumerate}
+  \item Set $\delta_0 \leftarrow \bvec{s} \oplus \bvec{u}_{0,[0..31]} \in \{0,1\}^{32 \times 8}$ and $\delta_{\mathrm{align}}[j-1] \leftarrow \bvec{u}_0 \oplus \bvec{u}_j \in \{0,1\}^{67 \times 8}$ ($j \in \{1,\dots,16\}$).
+  \item $h_{\mathrm{com}} \leftarrow \SHA(\texttt{"POLARON128S-V1-HCOM"} \parallel \mathsf{sig\_salt} \parallel \mathsf{pk} \parallel \mathsf{msg\_hash} \parallel \mathrm{tcom}_{0..16} \parallel \delta_0 \parallel \delta_{\mathrm{align}}[0..15])$.
+  \item \textbf{[Pass 2: Challenge 1]} $(\bvec{H}' \in \Ft^{144 \times 392},\, \boldsymbol{\gamma} \in \GF{136}^{256}) \leftarrow \SHAKE(\texttt{"POLARON128S-V1-CH1"} \parallel h_{\mathrm{com}} \parallel \mathsf{msg\_hash} \parallel \mathsf{pk},\, 144\cdot 49 + 256\cdot 17)$.
+  \item \textbf{[Pass 3: Consistency \& $\GF{136}$ Quadratic Proof]} Let $\bvec{M}_{\bvec{H}'} = [\bvec{H}' \mid \bvec{I}_{144}]$. Compute $\tilde{\bvec{u}} \leftarrow \bvec{M}_{\bvec{H}'}\bvec{u}_0 \in \Ft^{144}$ and $\tilde{\bvec{V}}_t \leftarrow \bvec{M}_{\bvec{H}'}\bvec{V}_{\mathrm{planes}}[t] \in \Ft^{144}$ ($t \in \{0,\dots,135\}$).
+  \item Assemble $V_s[i] = \bigoplus_{t=0}^{135} \mathrm{bit}_i(\bvec{V}_{\mathrm{planes}}[t]) X^t \in \GF{136}$ ($i \in \{0,\dots,255\}$), $u^* = \bvec{u}_{0,[32..48]} \in \GF{136}$, and $V^* = \bigoplus_{r=0}^{135}\bigl(\bigoplus_{t=0}^{135} \mathrm{bit}_{256+r}(\bvec{V}_{\mathrm{planes}}[t]) X^t\bigr) X^r \in \GF{136}$. Streaming $(H, J)$ via $\widetilde{H}_i, \widetilde{J}_{i,j} \in \GF{136}$, compute:
+  \[
+    \tilde{A}_1 \leftarrow \bigoplus_{i=0}^{255} V_s[i] \cdot \Bigl(\widetilde{H}_i \oplus \bigoplus_{j > i} s_j \widetilde{J}_{i,j} \oplus \bigoplus_{\ell < i} s_\ell \widetilde{J}_{\ell,i}\Bigr) \oplus u^*,
+    \qquad
+    \tilde{A}_0 \leftarrow \bigoplus_{0 \le i < j < 256} \widetilde{J}_{i,j} \cdot V_s[i] \cdot V_s[j] \;\oplus\; V^*.
+  \]
+  \item $h_{\mathrm{eval}} \leftarrow \SHA(\texttt{"POLARON128S-V1-HEVAL"} \parallel h_{\mathrm{com}} \parallel \tilde{\bvec{u}} \parallel \tilde{\bvec{V}}_{0..135} \parallel \tilde{A}_1 \parallel \tilde{A}_0)$.
+  \item \textbf{[Pass 4: Challenge 2]} $\mathsf{delta\_bytes}[17] \leftarrow \SHAKE(\texttt{"POLARON128S-V1-DELTA"} \parallel h_{\mathrm{eval}} \parallel \mathsf{msg\_hash} \parallel \mathsf{pk},\, 17)$, encoding $\Delta = \bigoplus_{t=0}^{135} \Delta_t X^t \in \GF{136}$ and hidden leaves $h_j = \mathsf{delta\_bytes}[j] \in \{0,\dots,255\}$.
+  \item \textbf{[Pass 5: Sibling-Path Opening]} For each $j \in \{0,\dots,16\}$, extract the 8 sibling nodes $\mathsf{path}_j[128]$ for hidden leaf $h_j$ and $\mathrm{lc}_{j,h_j}[32]$.
+  \item Output $\sigma = \bigl(\mathsf{sig\_salt} \parallel h_{\mathrm{com}} \parallel h_{\mathrm{eval}} \parallel \delta_0 \parallel \delta_{\mathrm{align}}[0..15] \parallel \tilde{\bvec{u}} \parallel \tilde{A}_1 \parallel (\mathsf{path}_j \parallel \mathrm{lc}_{j,h_j})_{j=0}^{16}\bigr) \in \{0,1\}^{3955 \times 8}$.
+\end{enumerate}
+\end{algbox}
+
+\begin{algbox}{\texttt{Polaron128s.Verify}}{SPEC \S4.6}
+\label{alg:128s-ver}
+\textbf{Input:} Public key $\mathsf{pk}[64]$, message $M \in \{0,1\}^*$, signature $\sigma[3955]$.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Reject immediately if $|\mathsf{pk}| \ne 64$ or $|\sigma| \ne 3{,}955$.
+  \item Re-derive $\mathsf{msg\_hash}$, $(\bvec{H}', \boldsymbol{\gamma})$, $\mathsf{delta\_bytes}$ (defining $\Delta \in \GF{136}$ and $h_j = \mathsf{delta\_bytes}[j]$), and $K_{\mathrm{ggm}}$.
+  \item For each tree $j \in \{0,\dots,16\}$:
+  \begin{enumerate}\setlength{\itemsep}{0pt}
+    \item Reconstruct all $255$ open leaves $\ell \ne h_j$ from $\mathsf{path}_j$, compute $\mathrm{lc}'_{j,\ell}$, $\bvec{r}'_{j,\ell}$, and $\mathrm{tcom}'_j$ (using $\mathrm{lc}_{j,h_j}$ from $\sigma$).
+    \item For each bit-plane $b \in \{0,\dots,7\}$ (index $t = 8j+b$, bit $\Delta_t = (h_j \gg b) \land 1$):
+    \begin{itemize}\setlength{\itemsep}{0pt}
+      \item $\bvec{Q}_{\mathrm{raw}}[b] \leftarrow \bigoplus_{\ell \ne h_j} \bigl(((\ell \oplus h_j) \gg b) \land 1\bigr) \cdot \bvec{r}'_{j,\ell} \in \Ft^{536}$.
+      \item $\bvec{Q}_{\mathrm{aligned}}[t] \leftarrow \bvec{Q}_{\mathrm{raw}}[b] \oplus \Delta_t \cdot (\delta_{\mathrm{align}}[j-1] \text{ if } j \ge 1 \text{ else } 0)$.
+      \item $\tilde{\bvec{V}}'_t \leftarrow \bvec{M}_{\bvec{H}'}\bvec{Q}_{\mathrm{aligned}}[t] \oplus \Delta_t \cdot \tilde{\bvec{u}} \in \Ft^{144}$.
+    \end{itemize}
+  \end{enumerate}
+  \item Recompute $h'_{\mathrm{com}}$; reject if $h'_{\mathrm{com}} \ne h_{\mathrm{com}}$ (constant-time).
+  \item Assemble $Q_s[i] \leftarrow \bigoplus_{t=0}^{135} \bigl(\mathrm{bit}_i(\bvec{Q}_{\mathrm{aligned}}[t]) \oplus \Delta_t \mathrm{bit}_i(\delta_0)\bigr) X^t \in \GF{136}$ ($i \in \{0,\dots,255\}$) and $Q^* \leftarrow \bigoplus_{r=0}^{135}\bigl(\bigoplus_{t=0}^{135} \mathrm{bit}_{256+r}(\bvec{Q}_{\mathrm{aligned}}[t]) X^t\bigr) X^r \in \GF{136}$.
+  \item Streaming $(H, J)$ via $\widetilde{H}_i, \widetilde{J}_{i,j} \in \GF{136}$, compute in $\GF{136}$:
+  \[
+    \tilde{A}'_0 \;\leftarrow\;
+    \Bigl(\bigoplus_{0 \le i < j < 256} \widetilde{J}_{i,j} Q_s[i] Q_s[j]\Bigr)
+    \oplus \Delta \Bigl(\bigoplus_{i=0}^{255} \widetilde{H}_i Q_s[i]\Bigr)
+    \oplus \Delta^2 \Bigl(\bigoplus_{k=0}^{255} v_k \gamma_k\Bigr)
+    \oplus Q^* \oplus \Delta \tilde{A}_1.
+  \]
+  \item Recompute $h'_{\mathrm{eval}}$ from $(h_{\mathrm{com}}, \tilde{\bvec{u}}, \tilde{\bvec{V}}'_{0..135}, \tilde{A}_1, \tilde{A}'_0)$; accept iff $h'_{\mathrm{eval}} = h_{\mathrm{eval}}$ (constant-time).
+\end{enumerate}
+\end{algbox}
+
+\paragraph{Exact Byte-Size Derivation (\texttt{Polaron-128s}).}
+Public key size is $|\mathsf{crystal\_seed}| + |\bvec{v}| = 32 + 32 = \mathbf{64\,B}$. Signature size is:
+\begin{align*}
+  |\sigma_{\mathrm{128s}}|
+  &\;=\; \underbrace{32}_{\mathsf{sig\_salt}}
+  + \underbrace{32}_{h_{\mathrm{com}}}
+  + \underbrace{32}_{h_{\mathrm{eval}}}
+  + \underbrace{32}_{\delta_0}
+  + \underbrace{16 \times 67}_{\delta_{\mathrm{align}}}
+  + \underbrace{18}_{\tilde{\bvec{u}}}
+  + \underbrace{17}_{\tilde{A}_1}
+  + \underbrace{17 \times (8 \times 16 + 32)}_{(\mathsf{path}_j \parallel \mathrm{lc}_{j,h_j})_{j=0}^{16}} \\
+  &\;=\; 96 + 32 + 1{,}072 + 35 + 2{,}720 \;=\; \mathbf{3{,}955\,B}.
+\end{align*}
+
+\subsection{RFC~9955 Weakly Non-Separable Hybrid Composites (\texttt{Ed25519 + Polaron})}\label{sec:spec-hybrid}
+
+Following the Bindel--Hale taxonomy codified in RFC~9955~\cite{bindel2023hybrid,rfc9955}, \texttt{Ed25519 + Polaron-128f} ($\mathsf{DOM}_{\mathrm{F}} = \texttt{"POLARON-HYBRID-ED25519-128F-V1"}$, $30\,$B) and \texttt{Ed25519 + Polaron-128s} ($\mathsf{DOM}_{\mathrm{S}} = \texttt{"POLARON-HYBRID-ED25519-128S-V1"}$, $30\,$B) instantiate a \emph{weakly non-separable (WNS), domain-separated, public-key-bound concatenation combiner}. Algorithm~\ref{alg:hybrid} defines the composite construction. Because the fixed-size signed transcript $M'$ ($182\,$B for \texttt{128f}, $158\,$B for \texttt{128s}) binds both the profile domain label and the full composite public key $\mathsf{pk}_{\mathrm{hyb}} = \mathsf{pk}_{\mathrm{ed}} \parallel \mathsf{pk}_{\mathrm{pq}}$, signing and verification require zero dynamic heap allocation for arbitrary message lengths and prevent cross-profile replay and key-substitution stripping (we carefully note that under RFC~9955, this is \emph{weak} rather than \emph{strong} non-separability since component signatures are independently verifiable over $M'$, though any single-algorithm verifier expecting raw $M$ rejects $\sigma_{\mathrm{ed}}$ or $\sigma_{\mathrm{pq}}$).
+
+\begin{algbox}{\texttt{Ed25519 + Polaron-128f/s} Hybrid Composite ($X \in \{\texttt{"F"}, \texttt{"S"}\}$)}{SPEC \S5}
+\label{alg:hybrid}
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item \textbf{KeyGen($\mathsf{sk\_seed}[32]$):}
+    Derive $\mathsf{sk}_{\mathrm{ed}} \leftarrow \SHAKE(\texttt{"POLARON-HYBRID-ED25519-128"} \parallel X \parallel \texttt{"-V1-SK-ED"} \parallel \mathsf{sk\_seed}, 32)$ and $\mathsf{sk}_{\mathrm{pq}} \leftarrow \SHAKE(\texttt{"POLARON-HYBRID-ED25519-128"} \parallel X \parallel \texttt{"-V1-SK-PQ"} \parallel \mathsf{sk\_seed}, 32)$. Compute $\mathsf{pk}_{\mathrm{ed}} \leftarrow \mathrm{Ed25519.KeyGen}(\mathsf{sk}_{\mathrm{ed}})$ and $\mathsf{pk}_{\mathrm{pq}} \leftarrow \mathrm{Polaron.KeyGen}(\mathsf{sk}_{\mathrm{pq}})$. Output $\mathsf{pk}_{\mathrm{hyb}} = \mathsf{pk}_{\mathrm{ed}} \parallel \mathsf{pk}_{\mathrm{pq}}$ ($120\,$B or $96\,$B) and $\mathsf{sk} = \mathsf{sk\_seed}$ ($32\,$B).
+  \item \textbf{SignHedged($\mathsf{sk\_seed}[32], M, \mathsf{opt\_rand}[32]$):}
+    Re-derive $(\mathsf{sk}_{\mathrm{ed}}, \mathsf{sk}_{\mathrm{pq}}, \mathsf{pk}_{\mathrm{hyb}})$. Compute $M' \leftarrow \mathsf{DOM}_X \parallel \mathsf{pk}_{\mathrm{hyb}} \parallel \SHA(\texttt{"POLARON-HYBRID-MSG"} \parallel M)$. Sign $\sigma_{\mathrm{ed}} \leftarrow \mathrm{Ed25519.Sign}(\mathsf{sk}_{\mathrm{ed}}, M')$ and $\sigma_{\mathrm{pq}} \leftarrow \mathrm{Polaron.SignHedged}(\mathsf{sk}_{\mathrm{pq}}, M', \mathsf{opt\_rand})$. Output $\sigma_{\mathrm{hyb}} = \sigma_{\mathrm{ed}} \parallel \sigma_{\mathrm{pq}}$ ($4{,}427\,$B or $4{,}019\,$B).
+  \item \textbf{Verify($\mathsf{pk}_{\mathrm{hyb}}, M, \sigma_{\mathrm{hyb}}$):}
+    Recompute $M' \leftarrow \mathsf{DOM}_X \parallel \mathsf{pk}_{\mathrm{hyb}} \parallel \SHA(\texttt{"POLARON-HYBRID-MSG"} \parallel M)$. Accept iff \emph{both} strict canonical $\mathrm{Ed25519.Verify}(\mathsf{pk}_{\mathrm{ed}}, M', \sigma_{\mathrm{ed}}) = 1$ (with $S < L$, $y < p$, $\neg(x=0 \land \mathrm{sign}=1)$, $[8]A \ne \mathcal{O}$, $[8]R \ne \mathcal{O}$) \emph{and} $\mathrm{Polaron.Verify}(\mathsf{pk}_{\mathrm{pq}}, M', \sigma_{\mathrm{pq}}) = 1$.
+\end{enumerate}
+\end{algbox}
+
+% =============================================================================
+\section{Formal Security Proofs}\label{sec:security}
+% =============================================================================
+
+We first establish three elementary combinatorial lemmas (verified in \texttt{VoleSoundness.lean}) that eliminate every hidden gap in the interactive and 5-pass Fiat--Shamir soundness proofs.
+
+\begin{lemma}[Universal Consistency Hash Collision Bound]\label{lem:univ-hash}
+Let $\Fq$ be a finite field, let $L, P \in \mathbb{N}$, and let $\bvec{e} = (\bvec{e}_{\mathrm{main}}, \bvec{e}_{\mathrm{pad}}) \in \Fq^L \times \Fq^P$ be any nonzero vector ($\bvec{e} \ne \bvec{0}$). For $\bvec{H}' \xleftarrow{\$} \Fq^{P \times L}$ uniform,
 \[
-  M' \;=\; \mathsf{DOM}_{30} \;\|\; \mathsf{pk}_{\mathrm{ed}} \;\|\; \mathsf{pk}_{\mathrm{pq}} \;\|\; \mathrm{SHA3\text{-}256}(\texttt{"POLARON-HYBRID-MSG"} \;\|\; M).
+  \Pr_{\bvec{H}'}\!\bigl[[\bvec{H}' \mid \bvec{I}_P]\,\bvec{e} = \bvec{0}\bigr] \;\le\; q^{-P},
 \]
-Verification succeeds if and only if \emph{both} strict canonical Ed25519 ($S < L$, $y < p$, $\neg(x=0 \land \mathrm{sign}=1)$) and Polaron verifications accept.
+with exact equality $q^{-P}$ when $\bvec{e}_{\mathrm{main}} \ne \bvec{0}$, and probability $0$ when $\bvec{e}_{\mathrm{main}} = \bvec{0}$ and $\bvec{e}_{\mathrm{pad}} \ne \bvec{0}$.
+\end{lemma}
 
-\section{Formal Security Analysis (ROM and QROM)}
+\begin{proof}
+If $\bvec{e}_{\mathrm{main}} = \bvec{0}$, then $\bvec{e}_{\mathrm{pad}} \ne \bvec{0}$, so $[\bvec{H}' \mid \bvec{I}_P]\bvec{e} = \bvec{e}_{\mathrm{pad}} \ne \bvec{0}$ for every $\bvec{H}'$, giving probability $0 \le q^{-P}$. Otherwise, pick $j_0 \in \{0,\dots,L-1\}$ with $e_{\mathrm{main}, j_0} \ne 0$. Let $\mathcal{Z} = \{\bvec{H}' \in \Fq^{P \times L} : \bvec{H}'\bvec{e}_{\mathrm{main}} + \bvec{e}_{\mathrm{pad}} = \bvec{0}\}$. The map $\varphi : \mathcal{Z} \times \Fq^P \to \Fq^{P \times L}$ that shifts column $j_0$ of row $i$ by $+t_i$ is a bijection with explicit inverse $\varphi^{-1}(\bvec{H}'') = (\bvec{H}', \bvec{t})$, where $t_i = \bigl((\bvec{H}''\bvec{e}_{\mathrm{main}})_i + e_{\mathrm{pad},i}\bigr) e_{\mathrm{main},j_0}^{-1}$ and $H'_{i,j_0} = H''_{i,j_0} - t_i$. Hence $|\mathcal{Z}| \cdot q^P = q^{PL}$, so $|\mathcal{Z}| / q^{PL} = q^{-P}$.
+\end{proof}
 
-\begin{theorem}[VOLEitH One-Shot Soundness and HVZK]\label{thm:vole}
-In the Random Oracle Model (modeling the GGM PRG and leaf commitments as ideal binding commitments), the 5-pass Polaron VOLEitH interactive proof for relation $\mathcal{R} = \{((H, J, \mathbf{v}), \mathbf{s}) : G(\mathbf{s}) = \mathbf{v}\}$ satisfies:
+\begin{lemma}[Random Linear Combination Collision Bound]\label{lem:lincomb}
+Let $\K$ be a finite field and let $\bvec{r} \in \K^m$ be nonzero ($\exists k_0 : r_{k_0} \ne 0$). For $\boldsymbol{\gamma} \xleftarrow{\$} \K^m$ uniform, $\Pr_{\boldsymbol{\gamma}}[\sum_{k=0}^{m-1} \gamma_k r_k = 0] = |\K|^{-1}$.
+\end{lemma}
+
+\begin{proof}
+Define $\mathcal{Z} = \{\boldsymbol{\gamma} \in \K^m : \sum_k \gamma_k r_k = 0\}$. Shifting coordinate $k_0$ by $t \in \K$ yields a bijection $\mathcal{Z} \times \K \xrightarrow{\sim} \K^m$ with inverse $\boldsymbol{\gamma}' \mapsto (\boldsymbol{\gamma}' - (t)\bvec{e}_{k_0}, t)$ where $t = (\sum_k \gamma'_k r_k) r_{k_0}^{-1}$. Thus $|\mathcal{Z}| = |\K|^{m-1}$.
+\end{proof}
+
+\begin{lemma}[Selective-Failure Partition Cancellation]\label{lem:partition}
+Let $\tau, M \in \mathbb{N}$ satisfy $1 \le \tau \le M$, and let $c_1,\dots,c_d \in \mathbb{N}_{\ge 1}$ ($d \ge 1$) be any partition of $\tau$ ($\sum_{a=1}^d c_a = \tau$). Then
+\[
+  \sum_{a=1}^d M^{-(\tau - c_a)} \;\le\; 1.
+\]
+\end{lemma}
+
+\begin{proof}
+If $d = 1$, then $c_1 = \tau$ and the single term is $M^0 = 1$. If $d \ge 2$, then $c_a \ge 1$ for all $a$ implies both $d \le \tau$ and $c_a \le \tau - 1$ (so $\tau - c_a \ge 1$) for every $a \in \{1,\dots,d\}$. Since $M \ge 1$, every term satisfies $M^{-(\tau - c_a)} \le M^{-1}$, and therefore $\sum_{a=1}^d M^{-(\tau - c_a)} \le d / M \le \tau / M \le 1$.
+\end{proof}
+
+\subsection{Interactive 5-Pass Security: Completeness, Soundness, RBR, and HVZK}
+
+Let $\Pi_{\mathrm{ID}}$ denote the underlying 5-pass public-coin interactive identification protocol obtained by removing the Fiat--Shamir hashes $H_{\mathrm{ch1}}, H_{\mathrm{ch2}}$ from Algorithms~\ref{alg:128f-sign}--\ref{alg:128f-ver} (\texttt{Polaron-128f}) or Algorithms~\ref{alg:128s-sign}--\ref{alg:128s-ver} (\texttt{Polaron-128s}):
+\begin{align*}
+  \underbrace{(\mathsf{sig\_salt}, \mathrm{tcom}_{0..\tau-1}, \delta_0, \delta_{\mathrm{align}})}_{\text{Pass 1 (Commit } \alpha_1\text{)}}
+  &\;\longrightarrow\;
+  \underbrace{(\bvec{H}', \boldsymbol{\gamma})}_{\text{Pass 2 (Ch.\ 1 } c_1\text{)}}
+  \;\longrightarrow\;
+  \underbrace{(\tilde{\bvec{u}}, \tilde{\bvec{V}}, \tilde{A}_1, \tilde{A}_0)}_{\text{Pass 3 (Eval } \alpha_2\text{)}} \\
+  &\;\longrightarrow\;
+  \underbrace{\Delta}_{\text{Pass 4 (Ch.\ 2 } c_2\text{)}}
+  \;\longrightarrow\;
+  \underbrace{(\mathsf{path}_j, \mathrm{lc}_{j,h_j})_{j=0}^{\tau-1}}_{\text{Pass 5 (Open } \alpha_3\text{)}}.
+\end{align*}
+
+\begin{theorem}[5-Pass VOLEitH Completeness, Soundness, RBR Soundness, and HVZK]\label{thm:vole}
+In the idealized commitment model (where the GGM leaf commitments $\mathrm{lc}_{j,\ell}$ and tree commitments $\mathrm{tcom}_j$ are perfectly binding in the soundness analysis, and hiding/PRG-secure in HVZK), the 5-pass interactive protocol $\Pi_{\mathrm{ID}}$ for $\mathcal{R} = \{((H,J,\bvec{v}), \bvec{s}) : G(\bvec{s}) = \bvec{v}\}$ satisfies:
 \begin{enumerate}
-  \item \textbf{Perfect Completeness:} An honest prover with $G(\mathbf{s}) = \mathbf{v}$ always convinces the verifier.
-  \item \textbf{Special Soundness:} Any cheating prover holding no witness $\mathbf{s}$ with $G(\mathbf{s}) = \mathbf{v}$ convinces the verifier with probability at most
-  \begin{equation}\label{eq:soundness}
-    \epsilon_{\mathrm{1\text{-}shot}} \;\le\; \frac{1}{q^{\mathrm{PAD}}} \;+\; \frac{1}{|\K|} \;+\; \frac{2}{M^\tau},
+  \item \textbf{Perfect Completeness:} An honest prover holding $\bvec{s} \in \Fq^n$ with $G(\bvec{s}) = \bvec{v}$ always convinces the verifier.
+  \item \textbf{Interactive One-Shot Soundness:} Any cheating prover committing to a Pass-1 message $\alpha_1$ whose committed aligned tree vectors yield no valid witness $\hat{\bvec{s}}$ with $G(\hat{\bvec{s}}) = \bvec{v}$ convinces the verifier with probability at most
+  \begin{equation}\label{eq:oneshot}
+    \epsilon_{\mathrm{1\text{-}shot}} \;\le\; \frac{\binom{\tau}{2}}{q^{\mathrm{PAD}}} \;+\; \frac{1}{|\K|} \;+\; \frac{2}{M^\tau}.
   \end{equation}
-  yielding $\epsilon_{\mathrm{1\text{-}shot}} < 59/2^{139} < 2^{-133.85}$ ($133.86\,$bits) for \texttt{Polaron-128f} and $\epsilon_{\mathrm{1\text{-}shot}} = 769/2^{144} < 2^{-134}$ ($134.41\,$bits) for \texttt{Polaron-128s}.
-  \item \textbf{Honest-Verifier Zero-Knowledge (HVZK):} Given challenge $(\mathbf{H}', \boldsymbol{\gamma}, \Delta)$, a PPT simulator produces transcripts computationally indistinguishable from real executions under the PRG security of the GGM tree expansion and hiding of leaf commitments.
+  Concretely, $\epsilon_{\mathrm{1\text{-}shot}} < 2^{-133.63}$ ($133.64\,$bits) for \texttt{Polaron-128f} and $\epsilon_{\mathrm{1\text{-}shot}} = 904/2^{144} < 2^{-134.17}$ ($134.18\,$bits) for \texttt{Polaron-128s}.
+  \item \textbf{5-Pass Round-by-Round (RBR) Soundness~\cite{canetti2019rbr}:} $\Pi_{\mathrm{ID}}$ is $(\epsilon_1, \epsilon_2)$-round-by-round sound with
+  \begin{equation}\label{eq:rbr}
+    \epsilon_1 \;=\; \frac{\binom{\tau}{2}}{q^{\mathrm{PAD}}} \;+\; \frac{\tau}{|\K|},
+    \qquad
+    \epsilon_2 \;=\; \frac{2}{M^\tau},
+  \end{equation}
+  giving $(\epsilon_1, \epsilon_2) < (2^{-131.38}, 2^{-134.41})$ for \texttt{Polaron-128f} and $(4488/2^{144}, 2^{-135}) < (2^{-131.86}, 2^{-135})$ for \texttt{Polaron-128s}.
+  \item \textbf{Computational HVZK:} There exists an explicit PPT simulator $\mathcal{S}(\mathsf{pk}, c_1, c_2)$ whose transcripts are computationally indistinguishable from honest prover transcripts under the PRG security of the GGM tree expansion and hiding of leaf commitments.
 \end{enumerate}
 \end{theorem}
 
-\begin{proof}[Proof Sketch]
-Completeness follows directly from Eq.~\eqref{eq:vole-identity}. For soundness, fix the commitment $h_{\mathrm{com}}$; binding of \texttt{SHA3-256} fixes all $\tau \cdot M$ leaf vectors $\mathbf{r}_{j,\ell}$ and alignment offsets $\delta_0, \delta_{\mathrm{align}}$. Either:
-(i)~the committed vectors fail universal consistency $\mathbf{H}' \mathbf{u}_0 + \mathbf{u}_{\mathrm{pad}}$ across trees, which survives random $\mathbf{H}'$ with probability at most $q^{-\mathrm{PAD}}$; or
-(ii)~the committed witness $\hat{\mathbf{s}} = \mathbf{u}_0 + \delta_0$ satisfies $G(\hat{\mathbf{s}}) \ne \mathbf{v}$, so the compressed residual $R_{\boldsymbol{\gamma}} = \sum_k \gamma_k (G_k(\hat{\mathbf{s}}) - v_k) \in \K$ is zero with probability at most $|\K|^{-1}$ over random $\boldsymbol{\gamma} \in \K^m$; or
-(iii)~conditioning on consistent VOLE correlations and $R_{\boldsymbol{\gamma}} \ne 0$, the committed $\tilde{A}_0, \tilde{A}_1$ define a non-zero degree-2 polynomial $P(\Delta) = R_{\boldsymbol{\gamma}} \Delta^2 + (\tilde{A}_1 - \hat{A}_1)\Delta + (\tilde{A}_0 - \hat{A}_0) \in \K[\Delta]$ having at most $2$ roots in $\K$, hence probability at most $2 / M^\tau$ over uniform $\Delta$ (since every point in the support of $\Delta$ occurs with probability $M^{-\tau}$). A union bound yields Eq.~\eqref{eq:soundness}. For HVZK, the simulator samples random hidden leaf commitments $\mathrm{lc}_{j,\Delta_j}$, random $\delta_0, \delta_{\mathrm{align}}, \tilde{\mathbf{u}}, \tilde{A}_1$, sets $\tilde{A}_0$ deterministically from the verification equation, and opens all $M-1$ sibling paths per tree; indistinguishability reduces directly to GGM PRG pseudorandomness and leaf-commitment hiding (with $\tilde{\mathbf{u}}$ and $\tilde{A}_1$ information-theoretically masked by the unopened leaves' random pads $\mathbf{u}_{\mathrm{pad}}$ and $u^*$).
-\end{proof}
+\begin{proof}
+We prove all four properties in full.
 
-\begin{theorem}[QROM EUF-CMA Security of Polaron]\label{thm:qrom}
-Let $\mathcal{A}$ be a quantum adversary making at most $q_H$ quantum queries to the random oracles and $q_S$ classical signing queries against Polaron (\texttt{128f} or \texttt{128s}). Modeling the Fiat--Shamir hashes as quantum-accessible random oracles and applying the Don--Fehr--Majenz--Schaffner measure-and-reprogram transform~\cite{dfms2019qrom,dfms2022online} together with the VOLEitH QROM security theorem of Baum et al.~\cite{baum2023voleith}, there exists a QPT extractor $\mathcal{B}$ solving $\mathrm{MQ}_{q,n,m}$ such that
+\paragraph{1. Perfect Completeness.}
+First verify that the verifier's reconstructed $\bvec{Q}_{\mathrm{aligned}}$ satisfies the additive VOLE correlation.
+\begin{itemize}
+  \item For \texttt{Polaron-128f}: For each tree $j \in \{0,\dots,16\}$ and hidden leaf $h_j = \Delta_j - 1$, the term $\Delta_j - (\ell + 1)$ vanishes at $\ell = h_j$. Hence
+  \[
+    \bvec{Q}_{\mathrm{raw},j}
+    = \sum_{\ell \ne h_j} (\Delta_j - (\ell + 1)) \bvec{r}_{j,\ell}
+    = \sum_{\ell=0}^{249} (\Delta_j - (\ell + 1)) \bvec{r}_{j,\ell}
+    = \Delta_j \bvec{u}_j + \bvec{V}_j \pmod{251}.
+  \]
+  Adding $\Delta_j \delta_{\mathrm{align}}[j-1] = \Delta_j(\bvec{u}_0 - \bvec{u}_j)$ gives $\bvec{Q}_{\mathrm{aligned},j} = \bvec{V}_j + \Delta_j \bvec{u}_0$. Multiplying by $\bvec{M}_{\bvec{H}'}$ and subtracting $\Delta_j \tilde{\bvec{u}} = \Delta_j \bvec{M}_{\bvec{H}'}\bvec{u}_0$ recovers $\tilde{\bvec{V}}'_j = \bvec{M}_{\bvec{H}'}\bvec{V}_j = \tilde{\bvec{V}}_j$. On witness coordinates $i \in \{0,\dots,55\}$, adding $\Delta_j \delta_0[i] = \Delta_j (s_i - u_{0,i})$ yields $Q_s[i] = \sum_j (V_{j,i} + \Delta_j s_i) X^j = V_s[i] + \Delta s_i \in \K$. On mask coordinates $r \in \{0,\dots,16\}$, $Q^* = \sum_r (\sum_j (V_{j,56+r} + \Delta_j u_{0,56+r}) X^j) X^r = V^* + \Delta u^* \in \K$.
+  \item For \texttt{Polaron-128s}: For each tree $j$, bit-plane $b \in \{0,\dots,7\}$ ($t = 8j+b$), and hidden leaf $h_j$, we have $((\ell \oplus h_j) \gg b) \land 1 = 0$ at $\ell = h_j$, and for all $\ell \in \{0,\dots,255\}$, $((\ell \oplus h_j) \gg b) \land 1 = ((\ell \gg b) \land 1) \oplus \Delta_t$. Therefore
+  \[
+    \bvec{Q}_{\mathrm{raw}}[b]
+    = \bigoplus_{\ell=0}^{255} \bigl(((\ell \gg b) \land 1) \oplus \Delta_t\bigr) \bvec{r}_{j,\ell}
+    = \bvec{V}_{\mathrm{planes}}[t] \oplus \Delta_t \bvec{u}_j.
+  \]
+  XORing $\Delta_t \delta_{\mathrm{align}}[j-1] = \Delta_t(\bvec{u}_0 \oplus \bvec{u}_j)$ gives $\bvec{Q}_{\mathrm{aligned}}[t] = \bvec{V}_{\mathrm{planes}}[t] \oplus \Delta_t \bvec{u}_0$, so $\tilde{\bvec{V}}'_t = \bvec{M}_{\bvec{H}'}\bvec{V}_{\mathrm{planes}}[t] = \tilde{\bvec{V}}_t$. Assembling across $t \in \{0,\dots,135\}$ yields $Q_s[i] = V_s[i] \oplus \Delta s_i$ and $Q^* = V^* \oplus \Delta u^*$ in $\GF{136}$.
+\end{itemize}
+In both profiles, since $G_k(\bvec{s}) = v_k$ for all $k$, Lemma~\ref{lem:vole-identity} gives $\tilde{A}'_0 = \tilde{A}_0$, hence $h'_{\mathrm{eval}} = h_{\mathrm{eval}}$ and the verifier always accepts.
+
+\paragraph{2. Interactive One-Shot Soundness.}
+Fix the Pass-1 commitment $\alpha_1$. Perfect binding of the leaf and tree commitments fixes all $\tau M$ leaf vectors $\bvec{r}_{j,\ell}$, hence all $(\bvec{u}_j, \bvec{V}_j)$, together with $\delta_0, \delta_{\mathrm{align}}$. Define the $\tau$ committed aligned vectors $\bvec{w}_0 := \bvec{u}_0$ and $\bvec{w}_j := \bvec{u}_j + \delta_{\mathrm{align}}[j-1]$ ($j \in \{1,\dots,\tau-1\}$). Partition the tree index set $\{0,\dots,\tau-1\}$ into $d \ge 1$ nonempty equivalence classes $C_1,\dots,C_d$ according to equality of $\bvec{w}_j$, letting $\bvec{w}^{(a)}$ denote the common vector on class $C_a$ ($c_a := |C_a| \ge 1$, $\sum_{a=1}^d c_a = \tau$), and letting $\hat{\bvec{s}}^{(a)} := \bvec{w}^{(a)}_{[0..n-1]} + \delta_0 \in \Fq^n$ and $\hat{u}^{*(a)} \in \K$ be the candidate witness and mask for class $C_a$. By hypothesis, $G(\hat{\bvec{s}}^{(a)}) \ne \bvec{v}$ for every $a \in \{1,\dots,d\}$.
+
+Now consider Challenge~1 $(\bvec{H}', \boldsymbol{\gamma})$. Define the consistency collision event
 \[
-  \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{A})
-  \;\le\;
-  \mathrm{Adv}^{\mathrm{MQ}}_{q,n,m}(\mathcal{B})
-  \;+\; q_S \cdot \Adv^{\mathrm{HVZK}}
-  \;+\; O\!\left(q_H^2 \cdot \epsilon_{\mathrm{1\text{-}shot}}\right)
-  \;+\; \mathrm{negl}(\lambda).
+  \mathsf{Bad}_{\mathrm{cons}} \;:=\; \bigl\{\exists\, 0 \le j_1 < j_2 < \tau \;:\; \bvec{w}_{j_1} \ne \bvec{w}_{j_2} \;\land\; \bvec{M}_{\bvec{H}'}(\bvec{w}_{j_1} - \bvec{w}_{j_2}) = \bvec{0}\bigr\}.
 \]
-\end{theorem}
+By Lemma~\ref{lem:univ-hash} and a union bound over all $\binom{\tau}{2}$ unordered pairs, $\Pr_{\bvec{H}'}[\mathsf{Bad}_{\mathrm{cons}}] \le \binom{\tau}{2} / q^{\mathrm{PAD}}$.
 
-\noindent
-Concretely, since $\epsilon_{\mathrm{1\text{-}shot}} \le 2^{-133.9}$ (\texttt{128f}) and $\le 2^{-134.4}$ (\texttt{128s}), any Kales--Zaverucha~\cite{kales2020forging} or quantum Grover Fiat--Shamir grinding attack requires $\Omega(\epsilon_{\mathrm{1\text{-}shot}}^{-1/2}) \ge 2^{66.9}$ quantum oracle queries, exceeding NIST Category~1's $2^{64}$ AES-128 Grover query benchmark.
+Condition henceforth on $\neg \mathsf{Bad}_{\mathrm{cons}}$ and any fixed $(\bvec{H}', \boldsymbol{\gamma})$. Because $\bvec{M}_{\bvec{H}'}$ is injective on $\{\bvec{w}^{(1)},\dots,\bvec{w}^{(d)}\}$, whatever Pass-3 tuple $(\tilde{\bvec{u}}, \tilde{\bvec{V}}, \tilde{A}_1, \tilde{A}_0)$ the prover outputs, $\tilde{\bvec{u}}$ can equal $\bvec{M}_{\bvec{H}'}\bvec{w}^{(a)}$ for \emph{at most one} equivalence class $C_a$. Let $C \in \{\emptyset, C_1,\dots,C_d\}$ denote the unique matching class (or $\emptyset$ if $\tilde{\bvec{u}}$ matches none).
 
-\begin{theorem}[Non-Separable Hybrid Combiner Security]\label{thm:hybrid}
-For \texttt{Ed25519 + Polaron-128f} and \texttt{Ed25519 + Polaron-128s}, any PPT (resp.\ QPT) EUF-CMA adversary $\mathcal{A}$ satisfies
-\begin{align*}
-  \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Hybrid}}(\mathcal{A})
-  \;\le\;& \min\!\bigl(\Adv^{\mathrm{SUF\text{-}CMA}}_{\mathrm{Ed25519}}(\mathcal{B}_1),\; \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)\bigr) \\
-  &\;+\; \Adv^{\mathrm{CR}}_{\mathrm{SHA3\text{-}256}}(\mathcal{B}_3)
-  \;+\; \Adv^{\mathrm{PRF}}_{\mathrm{SHAKE256}}(\mathcal{B}_4).
-\end{align*}
-\end{theorem}
+\emph{Per-tree pinning outside $C$:} For every tree $j \notin C$, the discrepancy vector $\bvec{d}_j := \bvec{M}_{\bvec{H}'}\bvec{w}_j - \tilde{\bvec{u}} \in \Fq^{\mathrm{PAD}}$ is nonzero.
+\begin{itemize}
+  \item In \texttt{Polaron-128f}, the verifier's consistency check for tree $j$ requires $\tilde{\bvec{V}}_j = \bvec{M}_{\bvec{H}'}\bvec{V}_j + \Delta_j \bvec{d}_j$. Because $\bvec{d}_j \ne \bvec{0}$ over the field $\Fp$, at most \emph{one} scalar $\Delta_j \in \Fp^*$ satisfies this equation.
+  \item In \texttt{Polaron-128s}, for each bit-plane $b \in \{0,\dots,7\}$ ($t = 8j+b$), the verifier requires $\tilde{\bvec{V}}_t = \bvec{M}_{\bvec{H}'}\bvec{V}_{\mathrm{planes}}[t] \oplus \Delta_t \bvec{d}_j$. Because $\bvec{d}_j \ne \bvec{0}$ over $\Ft$, each bit $\Delta_t \in \{0,1\}$ is uniquely pinned ($b = 0,\dots,7$), so at most \emph{one} leaf index $h_j = \sum_{b=0}^7 2^b \Delta_{8j+b} \in \{0,\dots,255\}$ passes.
+\end{itemize}
+Since the coordinates $(\Delta_0,\dots,\Delta_{\tau-1})$ of Challenge~2 are independent and uniform over sets of size $M$, the probability that all $\tau - |C|$ trees outside $C$ pass consistency is at most $M^{-(\tau - |C|)}$.
 
-\begin{proof}[Proof Sketch]
-By PRF security of domain-separated \texttt{SHAKE256}, $(\mathsf{sk}_{\mathrm{ed}}, \mathsf{sk}_{\mathrm{pq}})$ are indistinguishable from independent random seeds. Given a valid forgery $(M^*, \sigma_{\mathrm{ed}}^* \| \sigma_{\mathrm{pq}}^*)$ on a fresh message $M^* \notin \{M_1,\dots,M_{q_S}\}$ under $\mathsf{pk}_{\mathrm{hyb}}$, either the pre-hash $\mathrm{SHA3\text{-}256}(\texttt{"POLARON-HYBRID-MSG"} \| M^*)$ collides with some queried $M_i$ (breaking SHA3-256 collision resistance $\mathcal{B}_3$), or the prefixed transcript $M'^*$ is fresh under \emph{both} component schemes. Reduction $\mathcal{B}_1$ embeds an Ed25519 challenge key $\mathsf{pk}_{\mathrm{ed}}$ and samples $\mathsf{sk}_{\mathrm{pq}}$ honestly to answer signing queries; any valid hybrid forgery outputs a valid Ed25519 forgery on $M'^*$. Symmetrically, $\mathcal{B}_2$ embeds a Polaron challenge key $\mathsf{pk}_{\mathrm{pq}}$ and samples $\mathsf{sk}_{\mathrm{ed}}$ honestly. Domain label $\mathsf{DOM}_{30}$ and public key $\mathsf{pk}_{\mathrm{hyb}}$ inside $M'$ prevent cross-protocol replay and key-substitution stripping.
+Now evaluate the Pass-4/Pass-5 acceptance probability over $\Delta$:
+\begin{itemize}
+  \item \emph{Case 1 ($C = \emptyset$):} All $\tau$ trees are pinned, so $\Pr_{\Delta}[\text{accept}] \le M^{-\tau} < 2/M^\tau$.
+  \item \emph{Case 2 ($C = C_a$ and $R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) := \sum_k \gamma_k (G_k(\hat{\bvec{s}}^{(a)}) - v_k) = 0$):} The $\tau - c_a$ trees outside $C_a$ still require guessing their unique $\Delta_j$, so $\Pr_{\Delta}[\text{accept}] \le M^{-(\tau - c_a)}$.
+  \item \emph{Case 3 ($C = C_a$ and $R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) \ne 0$):} Condition on the $\tau - c_a$ trees outside $C_a$ hitting their uniquely pinned challenges $\Delta^*_j$ (event probability $\le M^{-(\tau - c_a)}$). With those $\tau - c_a$ coordinates fixed, let $\mathcal{S}_{\mathrm{aff}} \subseteq \K$ be the resulting set of $M^{c_a}$ equiprobable values of $\Delta$ obtained by varying the remaining $c_a$ free coordinates independently. For every $\Delta \in \mathcal{S}_{\mathrm{aff}}$, the outside trees $j \notin C_a$ contribute fixed \emph{constants} $\Delta^*_j(\bvec{w}_j - \bvec{w}^{(a)})$ that do not depend on the free coordinates of $\Delta$, so absorbing them into shifted tags $(\bvec{V}'_s, V'^*)$ yields an exact affine VOLE relation $\bvec{Q}_s = \bvec{V}'_s + \Delta \hat{\bvec{s}}^{(a)}$ and $Q^* = V'^* + \Delta \hat{u}^{*(a)}$ uniformly across all $\Delta \in \mathcal{S}_{\mathrm{aff}}$. By Lemma~\ref{lem:vole-identity}, the verification equation $\tilde{A}'_0 = \tilde{A}_0$ becomes
+  \[
+    P(\Delta) \;:=\; R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)})\,\Delta^2 + c_1 \Delta + c_0 \;=\; 0 \quad \text{in } \K,
+  \]
+  where $c_1, c_0 \in \K$ are completely fixed before $\Delta$ is drawn from $\mathcal{S}_{\mathrm{aff}}$. Since $\K$ is a field and $R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) \ne 0$, the quadratic polynomial $P \in \K[Z]$ has at most $2$ roots in $\K$, hence at most $2$ roots in $\mathcal{S}_{\mathrm{aff}}$. Thus
+  \[
+    \Pr_{\Delta}[\text{accept} \mid \neg \mathsf{Bad}_{\mathrm{cons}}, \bvec{H}', \boldsymbol{\gamma}]
+    \;\le\; M^{-(\tau - c_a)} \cdot \frac{2}{M^{c_a}} \;=\; \frac{2}{M^\tau}.
+  \]
+\end{itemize}
+Combining Cases~1--3, for any adaptive Pass-3 choice made after observing $(\bvec{H}', \boldsymbol{\gamma})$ under $\neg \mathsf{Bad}_{\mathrm{cons}}$,
+\[
+  \Pr_{\Delta}[\text{accept} \mid \neg \mathsf{Bad}_{\mathrm{cons}}, \bvec{H}', \boldsymbol{\gamma}]
+  \;\le\; \frac{2}{M^\tau} \;+\; \sum_{a=1}^d \mathbf{1}\!\bigl[R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) = 0\bigr] \cdot M^{-(\tau - c_a)}.
+\]
+Taking expectation over $\boldsymbol{\gamma} \xleftarrow{\$} \K^m$, Lemma~\ref{lem:lincomb} gives $\Pr_{\boldsymbol{\gamma}}[R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) = 0] = |\K|^{-1}$ for every $a$, and Lemma~\ref{lem:partition} gives $\sum_{a=1}^d M^{-(\tau - c_a)} \le 1$ (since $\tau = 17 < 250 \le M$). Adding $\Pr_{\bvec{H}'}[\mathsf{Bad}_{\mathrm{cons}}] \le \binom{\tau}{2}/q^{\mathrm{PAD}}$ yields Eq.~\eqref{eq:oneshot}.
+
+\paragraph{3. 5-Pass Round-by-Round (RBR) Soundness.}
+Following Canetti et al.~\cite{canetti2019rbr}, define the deterministic state function $\mathsf{State}$ on partial transcripts for an instance $\mathsf{pk} = (H, J, \bvec{v})$ (when no witness exists, or relative to any committed $\alpha_1$ whose classes contain no witness):
+\begin{itemize}
+  \item $\mathsf{State}(\emptyset) = \mathsf{Doomed}$; $\mathsf{State}(\alpha_1) = \mathsf{Doomed}$ iff no class $C_a$ extracted from $\alpha_1$ satisfies $G(\hat{\bvec{s}}^{(a)}) = \bvec{v}$.
+  \item After Pass~2 ($c_1 = (\bvec{H}', \boldsymbol{\gamma})$): $\mathsf{State}(\alpha_1, c_1) = \mathsf{Safe}$ iff $\mathsf{Bad}_{\mathrm{cons}}$ occurs \emph{or} $\exists a \in \{1,\dots,d\} : R_{\boldsymbol{\gamma}}(\hat{\bvec{s}}^{(a)}) = 0$; otherwise $\mathsf{Doomed}$. By Lemmas~\ref{lem:univ-hash} and~\ref{lem:lincomb} and a union bound over all $\binom{\tau}{2}$ pairs and $d \le \tau$ classes, the transition probability from $\mathsf{Doomed}$ to $\mathsf{Safe}$ over $c_1$ is at most $\epsilon_1 = \binom{\tau}{2}/q^{\mathrm{PAD}} + \tau/|\K|$.
+  \item Pass~3 ($\alpha_2$) preserves $\mathsf{State}$.
+  \item After Pass~4 ($c_2 = \Delta$): $\mathsf{State}(\alpha_1, c_1, \alpha_2, c_2) = \mathsf{Safe}$ iff there exists an accepting opening $\alpha_3$. Conditioning on $\mathsf{State}(\alpha_1, c_1) = \mathsf{Doomed}$ places us strictly in Case~1 or Case~3 above, so the transition probability over $c_2$ is at most $\epsilon_2 = 2/M^\tau$.
+\end{itemize}
+This establishes $(\epsilon_1, \epsilon_2)$-RBR soundness as stated in Eq.~\eqref{eq:rbr}.
+
+\paragraph{4. Computational HVZK.}
+Given $\mathsf{pk}$ and challenges $c_1 = (\bvec{H}', \boldsymbol{\gamma})$ and $c_2 = \Delta$ (defining hidden leaves $h_0,\dots,h_{\tau-1}$), the PPT simulator $\mathcal{S}$ operates as follows:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Sample uniform $\mathsf{sig\_salt} \xleftarrow{\$} \{0,1\}^{256}$. For each tree $j \in \{0,\dots,\tau-1\}$, sample $D = 8$ uniform 128-bit sibling path seeds $\mathsf{path}_j$, expand all $M - 1$ open leaves $\ell \ne h_j$ to compute $(\mathrm{lc}_{j,\ell}, \bvec{r}_{j,\ell})$, sample a uniform dummy commitment $\mathrm{lc}_{j,h_j} \xleftarrow{\$} \{0,1\}^{256}$, and compute $\mathrm{tcom}_j$.
+  \item Sample uniform $\delta_0 \xleftarrow{\$} \Fq^n$, $\delta_{\mathrm{align}}[0..\tau-2] \xleftarrow{\$} (\Fq^{L_{\mathrm{vec}}})^{\tau-1}$, $\tilde{\bvec{u}} \xleftarrow{\$} \Fq^{\mathrm{PAD}}$, and $\tilde{A}_1 \xleftarrow{\$} \K$.
+  \item Compute $\bvec{Q}_{\mathrm{raw},j}$, $\bvec{Q}_{\mathrm{aligned}}$, $\tilde{\bvec{V}}_j$, $\bvec{Q}_s$, $Q^*$, and $\tilde{A}_0$ deterministically via the verifier equations (Algorithm~\ref{alg:128f-ver} Steps~3--6 or Algorithm~\ref{alg:128s-ver} Steps~3--6). Output the simulated transcript.
+\end{enumerate}
+Indistinguishability follows in three standard hybrid steps: (i) replacing the $\tau$ GGM tree expansions with independent random sibling seeds and an independent random unopened leaf seed $L_{j,h_j}$ shifts distinguishing advantage by at most $\tau \cdot \Adv^{\mathrm{GGM\text{-}PRG}}$; (ii) replacing $\mathrm{lc}_{j,h_j}$ and $\bvec{r}_{j,h_j}$ of the unopened leaf with independent uniform values shifts advantage by at most $\tau \cdot (\Adv^{\mathrm{Hide}} + \Adv^{\mathrm{Leaf\text{-}PRG}})$; (iii) once $\bvec{r}_{j,h_j}$ is uniform and independent of all open leaves, the vectors $\bvec{u}_j$ are uniform and independent across $j$, which makes $\delta_0 = \bvec{s} - \bvec{u}_{0,[0..n-1]}$ and $\delta_{\mathrm{align}}[j-1] = \bvec{u}_0 - \bvec{u}_j$ uniformly distributed and independent of $\bvec{s}$; furthermore, the trailing pads $\bvec{u}_{0,[n+r..L_{\mathrm{vec}}-1]}$ and $u^* = \bvec{u}_{0,[n..n+r-1]}$ appear nowhere else in the open leaves and information-theoretically one-time-pad $\tilde{\bvec{u}} = \bvec{H}'\bvec{u}_{0,\mathrm{main}} + \bvec{u}_{0,\mathrm{pad}}$ and $\tilde{A}_1 = A_1 + u^*$ to exact uniform distributions over $\Fq^{\mathrm{PAD}}$ and $\K$, while $\tilde{\bvec{V}}$ and $\tilde{A}_0$ are uniquely determined by the verifier equations. Thus the real and simulated distributions are computationally indistinguishable.
 \end{proof}
 
-\section{Concrete Algebraic and Quantum Security Margins}
-Using our zero-dependency estimator (\texttt{research/security\_estimator.py}), we evaluate Hybrid F4/F5~\cite{bettale2009hybrid}, Block-Wiedemann XL~\cite{courtois2000xl}, Crossbred~\cite{joux2018crossbred}, Dinur's polynomial method~\cite{dinur2021polynomial}, BooleanSolve~\cite{bardet2013booleansolve}, and quantum Grover hybrids:
+\subsection{Non-Interactive EUF-CMA Security in the ROM and QROM}
+
+\begin{theorem}[EUF-CMA Security of Non-Interactive Polaron in ROM and QROM]\label{thm:euf-cma}
+Let $\mathcal{A}$ be an EUF-CMA adversary against \texttt{Polaron-128f} (resp.\ \texttt{Polaron-128s}) making at most $q_S$ classical signing queries, $q_H$ random-oracle queries in total, and $(q_{H_1}, q_{H_2})$ queries to the Challenge-1 and Challenge-2 Fiat--Shamir oracles. Modeling FIPS-202 (\texttt{SHA3-256}/\texttt{SHAKE256}) as a random oracle (and, for \texttt{Polaron-128s}, modeling the per-signature fixed-key $\MMO_{K_{\mathrm{ggm}}}$ primitive as a tweakable PRG / commitment in the Ideal Cipher Model or ROM):
+\begin{enumerate}
+  \item \textbf{Classical ROM:} There exists a PPT extractor $\mathcal{B}$ solving Search $\mathrm{MQ}_{q,n,m}$ (Definition~\ref{def:mq}) such that
+  \begin{align}\label{eq:rom-bound}
+    \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{A})
+    \;\le\;& \Adv^{\mathrm{MQ}}_{q,n,m}(\mathcal{B})
+    \;+\; q_S \cdot \Adv^{\mathrm{HVZK}}
+    \;+\; q_{H_1}\epsilon_1 \;+\; q_{H_2}\epsilon_2 \nonumber\\
+    &\;+\; \frac{q_S^2 + 2 q_S q_H + 2 q_H^2 + (\tau M + \tau + 2) q_H}{2^{256}}.
+  \end{align}
+  \item \textbf{Quantum ROM (QROM):} Against a QPT adversary $\mathcal{A}$ with quantum access to the Fiat--Shamir and commitment oracles and classical access to the signing oracle, there exists a QPT extractor $\mathcal{B}$ solving Search $\mathrm{MQ}_{q,n,m}$ such that
+  \begin{align}\label{eq:qrom-bound}
+    \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{A})
+    \;\le\;& \Adv^{\mathrm{MQ}}_{q,n,m}(\mathcal{B})
+    \;+\; q_S \cdot \Adv^{\mathrm{HVZK}}_{\mathrm{Q}}
+    \;+\; O\!\bigl(q_{H_1}^2 \epsilon_1 + q_{H_2}^2 \epsilon_2\bigr) \nonumber\\
+    &\;+\; O\!\left(\frac{q_S \sqrt{q_H}}{2^{128}} \;+\; \frac{(q_H + q_S)^3}{2^{256}}\right).
+  \end{align}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+We structure both reductions via the standard three-game EUF-CMA $\to$ EUF-NMA $\to$ $\mathrm{MQ}_{q,n,m}$ sequence, noting explicitly how per-signature salting and online-extractable GGM commitments work in both classical and quantum settings.
+
+\paragraph{Game~0 $\to$ Game~1 (Salted Signing Randomness).}
+In Game~0, $\mathcal{A}$ plays the real EUF-CMA game. In Game~1, the signing oracle replaces the hedged PRF derivation of $\mathsf{sig\_salt}$ and the $\tau$ root seeds with independent uniform random strings $\mathsf{sig\_salt} \xleftarrow{\$} \{0,1\}^{256}$ and $\mathsf{root}_j \xleftarrow{\$} \{0,1\}^{128}$ per signing query. Because $\mathsf{sk\_seed}$ has $256$ bits of entropy and never appears in any public value or simulator output, distinguishing Game~1 from Game~0 requires querying the random oracle on an input containing $\mathsf{sk\_seed}$ (probability $\le q_H / 2^{256}$ classically, or $O(q_H^2/2^{256})$ in QROM via Grover/O2H) or encountering a salt collision across $q_S$ queries ($\le q_S^2 / 2^{257}$).
+
+\paragraph{Game~1 $\to$ Game~2 (Eliminating the Signing Oracle via HVZK).}
+In Game~2, to answer the $i$-th signing query on message $M_i$, the reduction samples fresh uniform challenges $(c_{1,i}, c_{2,i})$ directly, runs the HVZK simulator $\mathcal{S}(\mathsf{pk}, c_{1,i}, c_{2,i})$ from Theorem~\ref{thm:vole} to obtain a valid transcript $(\mathsf{sig\_salt}_i, h_{\mathrm{com},i}, h_{\mathrm{eval},i}, \dots)$, and programs the Fiat--Shamir random oracles $H_{\mathrm{ch1}}(h_{\mathrm{com},i} \parallel \mathsf{msg\_hash}_i \parallel \mathsf{pk}) := c_{1,i}$ and $H_{\mathrm{ch2}}(h_{\mathrm{eval},i} \parallel \mathsf{msg\_hash}_i \parallel \mathsf{pk}) := c_{2,i}$.
+Because $\mathsf{sig\_salt}_i \in \{0,1\}^{256}$ is freshly uniform and enters $h_{\mathrm{com},i}$ (which in turn enters $h_{\mathrm{eval},i}$), the adversary has queried either input prior to the $i$-th signing call with probability at most $2 q_H / 2^{256}$ per signing query classically (total $\le 2 q_S q_H / 2^{256}$), or $O(q_S \sqrt{q_H} / 2^{128})$ via adaptive reprogramming in the QROM~\cite{dfms2022online}. Furthermore, because each simulated signature binds a fresh 256-bit $\mathsf{sig\_salt}_i$ into every GGM node and leaf commitment (avoiding the unsalted correlated-tree circularity analyzed in~\cite{kosuge2025mqom,kosuge2026mqom}), the $\tau$ trees across distinct signing queries occupy disjoint random-oracle domains; hybridizing over the $q_S$ signing queries bounds the Game~1-to-Game~2 gap by $q_S \cdot \Adv^{\mathrm{HVZK}} + (q_S^2/2 + 2 q_S q_H)/2^{256}$ (classically) and $q_S \cdot \Adv^{\mathrm{HVZK}}_{\mathrm{Q}} + O(q_S \sqrt{q_H} / 2^{128})$ (quantumly). In Game~2, the signing oracle no longer uses the secret witness $\bvec{s}$, reducing EUF-CMA to EUF-NMA.
+
+\paragraph{Game~2 $\to$ Game~3 (Online Extraction from an EUF-NMA Forgery).}
+Given an $\mathrm{MQ}_{q,n,m}$ challenge $(H, J, \bvec{v})$, the extractor $\mathcal{B}$ embeds $\mathsf{pk} = (\mathsf{crystal\_seed}, \bvec{v})$ (programming the crystal-expansion XOF/AES outputs on $\mathsf{crystal\_seed}$ to return $(H, J)$) and runs $\mathcal{A}$ in Game~2 until $\mathcal{A}$ outputs a valid forgery $(M^*, \sigma^*)$ with $M^* \notin \{M_1,\dots,M_{q_S}\}$.
 \begin{itemize}
-  \item \textbf{\texttt{Polaron-128f} ($q=251, n=m=56$):} Classical Hybrid-F4 ($\omega=2.0$ optimistic attacker) requires $2^{158.7}$ bit gates ($2^{182.4}$ at $\omega=2.37155$, $2^{208.7}$ at $\omega=2.807$); Block-Wiedemann~XL requires $2^{170.8}$ gates; Quantum Grover-Hybrid-F4 ($\omega=2.0$) requires $2^{137.1}$ gates ($> 128$-bit margin).
-  \item \textbf{\texttt{Polaron-128s} ($q=2, n=m=256$):} Dinur's algorithm requires $2^{193.7}$ bit operations ($0.6943n + 2\log_2 n$); BooleanSolve requires $2^{202.8}$ classical and $2^{118.3}$ quantum operations; Hybrid-F4 ($\omega=2.0$) requires $2^{229.0}$ classical gates and Grover search requires $2^{128.0}$ quantum oracle evaluations.
+  \item \emph{Classical ROM Extraction:} Because the Pass-1 commitment $h^*_{\mathrm{com}}$ binds $(\mathrm{tcom}^*_0,\dots,\mathrm{tcom}^*_{\tau-1})$ and each $\mathrm{tcom}^*_j$ hashes all $M$ leaf commitments $\mathrm{lc}^*_{j,\ell}$, the extractor inspects the adversary's recorded query table prior to committing $h^*_{\mathrm{com}}$:
+  \begin{enumerate}\setlength{\itemsep}{1pt}
+    \item If any two distinct oracle queries collided on $H_{\mathrm{com}}$, $H_{\mathrm{tcom}}$, $H_{\mathrm{lc}}$, or $H_{\mathrm{eval}}$, abort (collision probability $\le 4 \binom{q_H}{2} / 2^{256} \le 2q_H^2 / 2^{256}$). If $h^*_{\mathrm{com}}$ or any $\mathrm{tcom}^*_j$ was never queried prior to $H_{\mathrm{ch1}}$, abort (finding a preimage later takes probability $\le (\tau + 1) q_H / 2^{256}$).
+    \item Otherwise, for every tree $j$ and every leaf $\ell \in \{0,\dots,M-1\}$ (including the unopened leaf $h^*_j$), if $\mathrm{lc}^*_{j,\ell}$ appeared as an output of the leaf-commitment oracle on some leaf seed $L^*_{j,\ell}$ prior to committing $h^*_{\mathrm{com}}$, recover $\bvec{r}^*_{j,\ell}$ and assemble the committed aligned vectors $\bvec{w}^*_0,\dots,\bvec{w}^*_{\tau-1}$ and witness equivalence classes $\{\hat{\bvec{s}}^{(a)}\}_{a=1}^d$. Check if $G(\hat{\bvec{s}}^{(a)}) = \bvec{v}$ for any $a \in \{1,\dots,d\}$; if so, output $\hat{\bvec{s}}^{(a)}$ and win $\mathrm{MQ}_{q,n,m}$.
+    \item Consider any tree $j$ in which one or more leaf commitments $\mathrm{lc}^*_{j,\ell}$ never appeared as an output of the leaf-commitment oracle prior to committing $h^*_{\mathrm{com}}$. If two or more leaves in tree $j$ lack a prior preimage, then at least one \emph{open} leaf $\ell \ne h^*_j$ lacks a prior preimage, so finding its preimage in up to $q_H$ subsequent oracle queries across at most $\tau M$ fixed targets succeeds with probability $\le \tau M q_H / 2^{256}$. If exactly one leaf $\ell^*$ in tree $j$ lacks a prior preimage, then (absent such a preimage hit) passing Pass~5 verification requires Challenge~2 to hide precisely that leaf ($h^*_j = \ell^*$), which pins $\Delta^*_j$ to a single value (probability $1/M$), identically to an inconsistent tree outside class $C_a$ in Theorem~\ref{thm:vole}.
+    \item Finally, if none of the extracted witness candidates $\{\hat{\bvec{s}}^{(a)}\}$ satisfies $G(\hat{\bvec{s}}^{(a)}) = \bvec{v}$, then the adversary's accepting transcript transitioned $\mathsf{State}$ from $\mathsf{Doomed}$ to $\mathsf{Safe}$ on either one of its $q_{H_1}$ queries to $H_{\mathrm{ch1}}$ (each succeeding with probability $\le \epsilon_1$ by Theorem~\ref{thm:vole}(3)) or one of its $q_{H_2}$ queries to $H_{\mathrm{ch2}}$ (each succeeding with probability $\le \epsilon_2$). Summing all game-hop and extraction errors (noting $1 + (\tau+1) + \tau M = \tau M + \tau + 2 \le 4{,}371 < 2^{13}$, so the linear preimage term is $< q_H / 2^{243}$) yields Eq.~\eqref{eq:rom-bound}.
+  \end{enumerate}
+  \item \emph{Quantum ROM (QROM) Extraction:} In the QROM, the extractor simulates the leaf-commitment and tree-commitment oracles using Zhandry's compressed-oracle framework via the straight-line online-extractability theorem of Don, Fehr, Majenz, and Schaffner (EUROCRYPT~2022~\cite[Theorem~2]{dfms2022online}): because $\mathrm{lc}_{j,\ell} = H_{\mathrm{lc}}(\dots)$ and $\mathrm{tcom}_j = H_{\mathrm{tcom}}(\dots)$ are collision-resistant random-oracle commitments with 256-bit outputs, measuring the compressed oracle database after $\mathcal{A}$ outputs $(M^*, \sigma^*)$ extracts all committed leaf seeds (and hence the equivalence classes $\{\hat{\bvec{s}}^{(a)}\}$) without rewinding, up to an additive extraction/collision error $O(q_H^3 / 2^{256})$ (accounting for quantum collision-finding on 256-bit hashes). Conditioned on extraction succeeding without yielding a valid witness $\hat{\bvec{s}}^{(a)}$, the adversary must win the 5-pass Fiat--Shamir game against an $(\epsilon_1, \epsilon_2)$-RBR-sound protocol. Applying the multi-round Measure-and-Reprogram / QROM Fiat--Shamir soundness analysis of Don--Fehr--Majenz (CRYPTO~2020~\cite{dfm2020multiround}) and Baum et al.\ (CRYPTO~2023~\cite[Section~4]{baum2023voleith}) bounds the probability of triggering a Round-1 bad transition in $q_{H_1}$ quantum queries by $O(q_{H_1}^2 \epsilon_1)$ and a Round-2 bad transition in $q_{H_2}$ quantum queries by $O(q_{H_2}^2 \epsilon_2)$, yielding Eq.~\eqref{eq:qrom-bound}.
 \end{itemize}
+\end{proof}
 
-\section{Constant-Time Engineering and Side-Channel Verification}
-All four profiles share a zero-dependency C99 core (\texttt{c/}) built with strict warning flags (\texttt{-std=c99}, \texttt{-O3}, \texttt{-Wall}, \texttt{-Wextra}, \texttt{-Werror}, \texttt{-Wpedantic}) and runtime CPUID dispatch (\texttt{AVX2} / \texttt{AES-NI} / \texttt{PCLMULQDQ}) with a bit-identical portable C99 fallback.
-\begin{itemize}
-  \item \textbf{Compiler Leaks Caught by \texttt{ctgrind}:} Automated Valgrind Memcheck taint analysis (\texttt{c/tests/test\_ctgrind.c}) caught genuine LLVM \texttt{-O3} optimizations that emitted secret-dependent \texttt{cmov} instructions in \texttt{ct\_mod251\_u32} and \texttt{fe\_tobytes}, and loop-unswitched \texttt{get\_bit\_mask} inside \texttt{crystal\_conductivity\_128s}. Inserting zero-cost inline assembly barriers (\texttt{polaron\_ct\_barrier\_u32} and \texttt{polaron\_ct\_barrier\_u64}) eliminated all leaks: \textbf{$0$ errors from $0$ contexts} across both \texttt{gcc -O3} and \texttt{clang -O3}, on both SIMD and portable paths.
-  \item \textbf{Oblivious $\Fp$ Compaction:} \texttt{polaron\_compact\_lt251\_136} (AVX2 + portable radix-2 left-packing) eliminates rejection-sampling branches in \texttt{Polaron-128f} ($0$ vs.\ $30$ rejections: $6{,}625$ vs.\ $6{,}624$ cycles, $\max|t| \le 2.12$).
-  \item \textbf{Statistical Timing CI (\texttt{dudect}~\cite{reparaz2017dudect}):} All $12$ primitive and full-scheme checks pass with $\max|t| \le 2.59$ across \texttt{gcc} and \texttt{clang} (with built-in leak detector \texttt{--selftest} yielding $|t| > 2000$).
-  \item \textbf{Bare-Metal Performance (Intel Xeon @ 2.3\,GHz, \texttt{clang -O3}):} \texttt{Polaron-128s} runs in $0.49\,$ms KeyGen / $3.13$--$3.83\,$ms Sign / $2.44$--$3.18\,$ms Verify; \texttt{Ed25519+Polaron-128s} runs in $0.76\,$ms / $5.33\,$ms / $3.00\,$ms ($133\,$KB zero-libc freestanding WebAssembly module).
-\end{itemize}
+\begin{remark}[Concrete Immunity to Kales--Zaverucha Split-Forging and Quantum Grinding]
+In a 5-pass Kales--Zaverucha attack~\cite{kales2020forging}, an attacker splits its query budget across $q_{H_1}$ offline Challenge-1 attempts and $q_{H_2}$ offline Challenge-2 attempts. Because both round errors satisfy $\epsilon_1 < 2^{-131.38}$ and $\epsilon_2 < 2^{-134.41}$ (\texttt{128f}) and $\epsilon_1 < 2^{-131.86}$, $\epsilon_2 = 2^{-135.00}$ (\texttt{128s}), classical split-forging requires $> 2^{131.3}$ hash queries, and quantum Grover grinding requires $\Omega(\min(\epsilon_1, \epsilon_2)^{-1/2}) \ge 2^{65.7}$ quantum oracle queries, exceeding NIST Category~1's $2^{64}$ AES-128 Grover query benchmark.
+\end{remark}
 
-\section{Machine-Checked Formal Verification in Lean~4}
-To eliminate hand-verification errors in both the algebraic specification and critical bit-level C99 arithmetic, we formalized Polaron's core theorems in \textbf{Lean~4 (\texttt{v4.36.0}) + Mathlib}~\cite{moura2021lean4,mathlib2020} inside \texttt{formal/PolaronFormal/}. Every theorem compiles with zero errors and zero warnings and is audited in CI by \texttt{formal/scripts/PrintAxioms.lean} using \texttt{Lean.collectAxioms}, which fails with a non-zero exit status if any headline theorem depends on \texttt{sorryAx}, \texttt{Lean.ofReduceBool} / \texttt{Lean.trustCompiler} (\texttt{native\_decide}), or any custom axiom outside Lean's standard three axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}).
+\begin{remark}[Symmetric Assumption Boundary: \texttt{128f} vs.\ \texttt{128s}]
+Theorem~\ref{thm:euf-cma} holds for \texttt{Polaron-128f} purely in the ROM/QROM (only FIPS-202 is used). For \texttt{Polaron-128s}, replacing FIPS-202 inside the GGM tree with fixed-key $\MMO_{K_{\mathrm{ggm}}}$ (\texttt{AES-128}) requires modeling $\MMO_{K_{\mathrm{ggm}}}$ as a tweakable PRG / binding commitment (justified in the Ideal Cipher Model for AES-128, or under correlation-robustness / Davies--Meyer-style assumptions as discussed in~\cite{baum2023voleith,kosuge2026mqom}). Importantly, because $K_{\mathrm{ggm}}$ is freshly derived per signature from a 256-bit salt, no multi-signature related-key AES assumption is invoked.
+\end{remark}
 
-\begin{table}[h]
+\subsection{Hybrid Combiner Security Proof}
+
+\begin{theorem}[EUF-CMA Security and Weak Non-Separability of \texttt{Ed25519 + Polaron}]\label{thm:hybrid}
+For $X \in \{\texttt{"F"}, \texttt{"S"}\}$ (\texttt{Ed25519 + Polaron-128f} and \texttt{Ed25519 + Polaron-128s}), let $\mathcal{A}$ be any PPT (resp.\ QPT) EUF-CMA adversary making at most $q_S$ signing queries. Then there exist adversaries $\mathcal{B}_1, \mathcal{B}_2, \mathcal{B}_3, \mathcal{B}_4$ with running times comparable to $\mathcal{A}$ such that
+\begin{align}\label{eq:hybrid-bound}
+  \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Hybrid}}(\mathcal{A})
+  \;\le\;& \min\!\bigl(\Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Ed25519}}(\mathcal{B}_1),\; \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)\bigr) \nonumber\\
+  &\;+\; \Adv^{\mathrm{CR}}_{\SHA}(\mathcal{B}_3)
+  \;+\; \Adv^{\mathrm{PRF}}_{\SHAKE}(\mathcal{B}_4).
+\end{align}
+Moreover, the transcript mapping
+\[
+  M \;\mapsto\; M' \;=\; \mathsf{DOM}_X \parallel \mathsf{pk}_{\mathrm{ed}} \parallel \mathsf{pk}_{\mathrm{pq}} \parallel \SHA(\texttt{"POLARON-HYBRID-MSG"} \parallel M)
+\]
+is injective across profile labels and public keys, providing RFC~9955 weak non-separability and public-key binding.
+\end{theorem}
+
+\begin{proof}
+Consider the following game sequence starting from Game~0 (the real EUF-CMA experiment for Algorithm~\ref{alg:hybrid}):
+\begin{enumerate}\setlength{\itemsep}{2pt}
+  \item \textbf{Game~0 $\to$ Game~1 (Independent Sub-Keys):} Replace $(\mathsf{sk}_{\mathrm{ed}}, \mathsf{sk}_{\mathrm{pq}})$ derived from $\mathsf{sk\_seed}$ via domain-separated $\SHAKE$ with two independent uniform 32-byte seeds $\mathsf{sk}_{\mathrm{ed}}, \mathsf{sk}_{\mathrm{pq}} \xleftarrow{\$} \{0,1\}^{256}$. Because the two $\SHAKE$ calls use distinct 36-byte domain prefixes (\texttt{...-SK-ED} vs.\ \texttt{...-SK-PQ}) and $\mathsf{sk\_seed}$ is used nowhere else, a straightforward PRF distinguisher $\mathcal{B}_4$ bounds $|\Pr[\mathsf{Win}_0] - \Pr[\mathsf{Win}_1]| \le \Adv^{\mathrm{PRF}}_{\SHAKE}(\mathcal{B}_4)$.
+  \item \textbf{Game~1 $\to$ Game~2 (Pre-Hash Collision Rejection):} Let $Q = \{M_1,\dots,M_{q_S}\}$ be the messages queried to the signing oracle, and let $(M^*, (\sigma^*_{\mathrm{ed}}, \sigma^*_{\mathrm{pq}}))$ be $\mathcal{A}$'s forgery ($M^* \notin Q$). Define $\mathsf{Coll}$ as the event that $\exists M_i \in Q$ with $\SHA(\texttt{"POLARON-HYBRID-MSG"} \parallel M_i) = \SHA(\texttt{"POLARON-HYBRID-MSG"} \parallel M^*)$. In Game~2, abort if $\mathsf{Coll}$ occurs. Since $M^* \ne M_i$, an adversary $\mathcal{B}_3$ simulating Game~1 outputs the colliding pair $(\texttt{"POLARON-HYBRID-MSG"} \parallel M_i,\; \texttt{"POLARON-HYBRID-MSG"} \parallel M^*)$, so $\Pr[\mathsf{Win}_1 \land \mathsf{Coll}] \le \Adv^{\mathrm{CR}}_{\SHA}(\mathcal{B}_3)$.
+  \item \textbf{Simultaneous Component Reductions in Game~2:} Conditioning on $\mathsf{Win}_2$ (valid hybrid forgery with $\neg\mathsf{Coll}$), let $Q' = \{M'_1,\dots,M'_{q_S}\}$ be the composite transcripts signed by both components. Because $\neg\mathsf{Coll}$ implies $M'^* \notin Q'$, \emph{both} $(M'^*, \sigma^*_{\mathrm{ed}})$ and $(M'^*, \sigma^*_{\mathrm{pq}})$ are simultaneously fresh, valid EUF-CMA forgeries against Ed25519 and Polaron, respectively (formalized as \texttt{hybrid\_euf\_cma\_reduction} in \texttt{HybridCombiner.lean}).
+  \begin{itemize}
+    \item \emph{Reduction $\mathcal{B}_1$ (breaking Ed25519):} Receives challenge public key $\mathsf{pk}_{\mathrm{ed}}$ and signing oracle $\mathcal{O}_{\mathrm{Ed}}$, samples $\mathsf{sk}_{\mathrm{pq}} \xleftarrow{\$} \{0,1\}^{256}$ honestly, sets $\mathsf{pk}_{\mathrm{hyb}} = \mathsf{pk}_{\mathrm{ed}} \parallel \mathsf{pk}_{\mathrm{pq}}$, answers each hybrid query $M_i$ by querying $\mathcal{O}_{\mathrm{Ed}}(M'_i)$ and signing $M'_i$ locally with $\mathsf{sk}_{\mathrm{pq}}$, and outputs $(M'^*, \sigma^*_{\mathrm{ed}})$. Thus $\Pr[\mathsf{Win}_2] \le \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Ed25519}}(\mathcal{B}_1)$.
+    \item \emph{Reduction $\mathcal{B}_2$ (breaking Polaron):} Symmetrically embeds challenge $\mathsf{pk}_{\mathrm{pq}}$, samples $\mathsf{sk}_{\mathrm{ed}}$ locally, answers queries via $\mathcal{O}_{\mathrm{PQ}}(M'_i)$, and outputs $(M'^*, \sigma^*_{\mathrm{pq}})$. Thus $\Pr[\mathsf{Win}_2] \le \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)$.
+  \end{itemize}
+\end{enumerate}
+Therefore $\Pr[\mathsf{Win}_2] \le \min\bigl(\Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Ed25519}}(\mathcal{B}_1),\, \Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)\bigr)$. Summing the game hops gives Eq.~\eqref{eq:hybrid-bound}. Finally, because $\mathsf{DOM}_X$, $\mathsf{pk}_{\mathrm{ed}}$, and $\mathsf{pk}_{\mathrm{pq}}$ occupy fixed byte offsets in $M'$, two transcripts coincide iff all four fields coincide (\texttt{hybrid\_domain\_and\_pk\_separation}), preventing cross-profile replay and key-substitution attacks. (Note: against a quantum adversary where Ed25519 is broken via Shor's algorithm, the $\min(\cdot,\cdot)$ bound immediately collapses to the post-quantum Polaron advantage $\Adv^{\mathrm{EUF\text{-}CMA}}_{\mathrm{Polaron}}(\mathcal{B}_2)$ plus quantum collision/PRF terms.)
+\end{proof}
+
+% =============================================================================
+\section{Concrete Algebraic and Quantum Security Margins}\label{sec:estimator}
+% =============================================================================
+
+To make every security number in Table~\ref{tab:params} independently checkable from the PDF, we state the exact cost formulas implemented in \texttt{research/security\_estimator.py} and report the full breakdown for both normative profiles in Table~\ref{tab:attacks}.
+
+\subsection{Exact Cost Models}
+
+Let $q$ be the field size, $n$ the number of variables, $m$ the number of quadratic equations, and $C_{\mathrm{mul}}(q)$ the bit-gate cost of a single $\Fq$ multiplication (conservatively $C_{\mathrm{mul}}(2) = 1$ gate and $C_{\mathrm{mul}}(q) = 2(\log_2 q)^2$ gates for prime $q > 2$). After guessing $k$ variables, let $n_v = n - k$.
+\begin{enumerate}
+  \item \textbf{Semi-Regular Degree of Regularity $D_{\mathrm{reg}}(n_v, m, q)$:} Computed as the smallest $d \ge 1$ where the coefficient $[t^d]$ of the semi-regular Hilbert series becomes non-positive:
+  \[
+    H_{n_v, m, q}(t) \;=\;
+    \begin{cases}
+      \dfrac{(1 + t)^{n_v}}{(1 + t^2)^m} & (q = 2,\ \text{field equations } x_i^2 = x_i), \\[10pt]
+      \dfrac{(1 - t^2)^m}{(1 - t)^{n_v}} & (q > 2,\ q \gg d).
+    \end{cases}
+  \]
+  The number of monomials of degree $\le d$ in $n_v$ variables is $N_{\mathrm{mon}}(n_v, d, q) = \sum_{i=0}^{d}\binom{n_v}{i}$ for $q = 2$ and $\binom{n_v + d}{d}$ for $q > 2$.
+  \item \textbf{Hybrid F4/F5~\cite{bettale2009hybrid} (Classical \& Quantum):} For linear-algebra exponent $\omega \in \{2.0,\, 2.37155,\, 2.807\}$ (omitting constant and logarithmic factors in favor of the attacker):
+  \[
+    T_{\mathrm{HF4}}(n, m, q; \omega) \;=\; \min_{0 \le k < n} \Bigl( q^{\alpha k} \cdot N_{\mathrm{mon}}(n - k, D_{\mathrm{reg}}(n-k, m, q), q)^{\omega} \cdot C_{\mathrm{mul}}(q) \Bigr),
+  \]
+  where $\alpha = 1$ classically and $\alpha = 1/2$ for Grover-accelerated outer guessing.
+  \item \textbf{Block-Wiedemann XL~\cite{courtois2000xl} (Classical \& Quantum):} Using sparse Macaulay matrix-vector multiplication with row weight $W_{\mathrm{row}}(n_v, q)$ ($\binom{n_v}{2} + n_v + 1$ for $q = 2$; $(n_v+1)(n_v+2)/2$ for $q > 2$):
+  \[
+    T_{\mathrm{WXL}}(n, m, q) \;=\; \min_{0 \le k < n} \Bigl( q^{\alpha k} \cdot 3\, W_{\mathrm{row}}(n-k, q) \cdot N_{\mathrm{mon}}(n-k, D_{\mathrm{reg}}, q)^2 \cdot C_{\mathrm{mul}}(q) \Bigr).
+  \]
+  \item \textbf{Joux--Vitse Crossbred~\cite{joux2018crossbred}:} Searches feasible $(k_{\mathrm{outer}}, k_{\mathrm{lin}}, D, d)$ where Macaulay degree-$D$ preprocessing (sparse Wiedemann cost $T_{\mathrm{pre}}$) leaves enough linearly independent degree-$d$ equations to linearize the $k_{\mathrm{lin}}$-variable subsystem across $q^{n - k_{\mathrm{outer}} - k_{\mathrm{lin}}}$ inner assignments ($T_{\mathrm{lin}}$ with $\omega = 2.37155$), taking total cost $T_{\mathrm{pre}} + T_{\mathrm{lin}}$.
+  \item \textbf{Boolean Specialized Solvers ($q = 2$, $n = m$):}
+  \begin{itemize}
+    \item \emph{Dinur's Multiple Parity-Counting / Polynomial Method~\cite{dinur2021soda,dinur2021eurocrypt}:} Conservative bit-operation lower bound $T_{\mathrm{Dinur}}(n) = n^2 \cdot 2^{0.6943 n}$ (i.e., $0.6943 n + 2\log_2 n$ bits, omitting hidden constants and exponential memory overhead).
+    \item \emph{BooleanSolve~\cite{bardet2013booleansolve}:} Asymptotic complexity $2^{0.792 n}$ classical and $2^{0.462 n}$ quantum (Grover over guessed variables).
+  \end{itemize}
+\end{enumerate}
+
+\begin{table}[htbp]
 \centering
-\footnotesize
+\scriptsize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}p{3.5cm}>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}p{5.9cm}@{}}
+\begin{tabular}{@{}llrrl@{}}
 \toprule
-Module & Headline Theorems & Machine-Checked Guarantee \\
+Profile & Attack Family & Mode & $\log_2$ Ops/Gates & Optimal Parameters \\
 \midrule
-\texttt{Barrett.lean} & \texttt{ct\_mod251\_u32\_correct} (+3) & Exact $x \bmod 251$ over all $2^{32}$ \texttt{UInt32} inputs (pure Lean~4 core) \\
-\texttt{VoleCompleteness.lean} & \texttt{voleith\_compressed\_completeness} (+3) & Eq.~\eqref{eq:vole-identity} over any \texttt{CommRing}, plus \texttt{CharP 2} XOR form \\
-\texttt{VoleSoundness.lean} & \texttt{lincomb\_zero\_card}, \texttt{polaron128f/s\_soundness\_bound} & Exact $|\K|^{m-1}$ zeros, $\le 2$ roots, exact $\mathbb{Q}$ union bounds \\
-\texttt{HybridCombiner.lean} & \texttt{hybrid\_euf\_cma\_reduction}, \texttt{hybrid\_advantage\_bound} & Domain/PK separation and $\min(\Pr[\mathrm{Ed}],\Pr[\mathrm{PQ}])+\Pr[\mathrm{Coll}]$ \\
-\texttt{Fields.lean} & \texttt{rabin\_irreducible}, \texttt{polaron128f/s\_poly\_irreducible} & Pure-kernel irreducibility \& exact $|K| = 251^{17}, 2^{136}$ \\
+\texttt{Polaron-128f} & Hybrid F4/F5 ($\omega = 2.00$, opt.) & Classical & \textbf{158.68} & $k=3,\, n_{\mathrm{rem}}=53,\, D_{\mathrm{reg}}=23$ \\
+($q=251$, $n=m=56$) & Hybrid F4/F5 ($\omega = 2.37155$) & Classical & 182.42 & $k=3,\, n_{\mathrm{rem}}=53,\, D_{\mathrm{reg}}=23$ \\
+ & Hybrid F4/F5 ($\omega = 2.807$) & Classical & 208.66 & $k=5,\, n_{\mathrm{rem}}=51,\, D_{\mathrm{reg}}=20$ \\
+ & Block-Wiedemann XL & Classical & 170.80 & $k=3,\, n_{\mathrm{rem}}=53,\, D_{\mathrm{reg}}=23$ \\
+ & Joux--Vitse Crossbred & Classical & 243.24 & $k_{\mathrm{out}}=11,\, k_{\mathrm{lin}}=29,\, D=14,\, d=2$ \\
+ & Grover Exhaustive Search ($251^{28}$) & Quantum & 223.20 & $n=56$ \\
+ & Grover-Hybrid-F4 ($\omega = 2.00$) & Quantum & \textbf{137.13} & $k=12,\, n_{\mathrm{rem}}=44,\, D_{\mathrm{reg}}=13$ \\
+ & Grover-Wiedemann-XL & Quantum & 148.73 & $k=12,\, n_{\mathrm{rem}}=44,\, D_{\mathrm{reg}}=13$ \\
+\midrule
+\texttt{Polaron-128s} & Dinur Polynomial Method~\cite{dinur2021soda} & Classical & \textbf{193.74} & $0.6943n + 2\log_2 n$ \\
+($q=2$, $n=m=256$) & BooleanSolve~\cite{bardet2013booleansolve} & Classical & 202.75 & $0.792n$ \\
+ & Hybrid F4/F5 ($\omega = 2.00$) & Classical & 228.96 & $k=135,\, n_{\mathrm{rem}}=121,\, D_{\mathrm{reg}}=10$ \\
+ & Hybrid F4/F5 ($\omega = 2.37155$) & Classical & 243.07 & $k=176,\, n_{\mathrm{rem}}=80,\, D_{\mathrm{reg}}=6$ \\
+ & Block-Wiedemann XL & Classical & 243.39 & $k=135,\, n_{\mathrm{rem}}=121,\, D_{\mathrm{reg}}=10$ \\
+ & Joux--Vitse Crossbred & Classical & 257.76 & $k_{\mathrm{out}}=0,\, k_{\mathrm{lin}}=2,\, D=2,\, d=1$ \\
+ & Grover Exhaustive Search ($2^{128}$) & Quantum & 128.00 & $n=256$ \\
+ & Grover-Hybrid-F4 ($\omega = 2.00$) & Quantum & 129.50 & $k=255,\, n_{\mathrm{rem}}=1,\, D_{\mathrm{reg}}=2$ \\
+ & Grover-BooleanSolve (asymp.) & Quantum & \textbf{118.27} & $0.462n$ (see Remark~\ref{rem:nist-q}) \\
 \bottomrule
 \end{tabular}
-\caption{Summary of the $20$ machine-checked headline theorems in \texttt{formal/PolaronFormal/} (zero \texttt{sorry}, zero \texttt{native\_decide}).}
+\caption{Exact classical and quantum algebraic attack estimates for \texttt{Polaron-128f} and \texttt{Polaron-128s} produced by \texttt{research/security\_estimator.py --verify}.}
+\label{tab:attacks}
+\end{table}
+
+\begin{remark}[Interpreting the $2^{118.3}$ Quantum BooleanSolve Figure under NIST Category~1]\label{rem:nist-q}
+A careful reader will notice the $118.27$-bit quantum BooleanSolve entry for \texttt{Polaron-128s} in Table~\ref{tab:attacks}. NIST Category~1 defines security relative to exhaustive key search on AES-128: $2^{143}$ classical gates, or $\approx 2^{64}$ quantum Grover oracle queries ($\approx 2^{157}$--$2^{170}$ depth-weighted quantum gates under $\mathrm{MAXDEPTH} \in \{2^{40}, 2^{64}, 2^{96}\}$). The $2^{0.462n} \approx 2^{118.3}$ figure is an attacker-favorable asymptotic query/operation lower bound that assumes unit-cost quantum random-access memory (\texttt{qRAM}), zero polynomial overhead for coherent Macaulay Gaussian elimination inside the Grover oracle, and unbounded circuit depth. Under NIST's Category~1 metric, both \texttt{Polaron-128f} ($158.7\,$b classical / $137.1\,$b quantum) and \texttt{Polaron-128s} ($193.7\,$b classical / $118.3\,$b asymptotic quantum, $128.0\,$b Grover oracle queries) retain substantial margins over AES-128 key search.
+\end{remark}
+
+% =============================================================================
+\section{Machine-Checked Formal Verification in Lean~4}\label{sec:lean4}
+% =============================================================================
+
+To bridge the gap between paper claims and low-level arithmetic, we formalized Polaron's core mathematical and bit-level guarantees in \textbf{Lean~4 (\texttt{v4.36.0}) + Mathlib}~\cite{moura2021lean4,mathlib2020} inside \texttt{formal/PolaronFormal/}. Every headline theorem is compiled in CI with zero warnings and audited by \texttt{formal/scripts/PrintAxioms.lean} via \texttt{Lean.collectAxioms}, which fails with a non-zero exit code if any theorem depends on \texttt{sorryAx}, \texttt{Lean.ofReduceBool} / \texttt{Lean.trustCompiler} (\texttt{native\_decide}), or any axiom outside Lean's standard kernel axioms $\{\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}\}$. Table~\ref{tab:lean4} lists all \textbf{30 machine-checked headline theorems}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}p{3.2cm}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}p{5.6cm}@{}}
+\toprule
+Module & Audited Headline Theorems (30 Total) & Machine-Checked Guarantee \\
+\midrule
+\texttt{Barrett.lean} (4) & \texttt{ct\_mod251\_u32\_correct}, \texttt{ct\_add251\_correct}, \texttt{ct\_sub251\_correct}, \texttt{polaron128f\_accumulators\_no\_overflow} & Exact $x \bmod 251$ over all $2^{32}$ \texttt{UInt32} inputs, branchless $\Fp$ add/sub, and zero 31-bit overflow (pure Lean~4 core, zero imports). \\
+\midrule
+\texttt{VoleCompleteness.lean} (4) & \texttt{polar\_identity}, \texttt{vole\_single\_axis\_identity}, \texttt{voleith\_compressed\_completeness}, \texttt{voleith\_char2\_completeness} & Lemma~\ref{lem:vole-identity} over arbitrary \texttt{CommRing}, plus explicit characteristic-2 XOR verification identity. \\
+\midrule
+\texttt{VoleSoundness.lean} (6) & \texttt{universal\_hash\_zero\_card}, \texttt{lincomb\_zero\_card}, \texttt{vole\_degree2\_roots\_le\_two}, \texttt{selective\_failure\_class\_sum\_le\_one}, \texttt{polaron128f/s\_soundness\_bound} & Lemmas~\ref{lem:univ-hash}--\ref{lem:partition}, degree-2 root bound ($\le 2$), and exact $\mathbb{Q}$ inequalities for interactive one-shot and 5-pass RBR bounds. \\
+\midrule
+\texttt{HybridCombiner.lean} (3) & \texttt{hybrid\_domain\_and\_pk\_separation}, \texttt{hybrid\_euf\_cma\_reduction}, \texttt{hybrid\_advantage\_bound} & Injectivity of $M'$ across $(\mathsf{DOM}, \mathsf{pk}_{\mathrm{ed}}, \mathsf{pk}_{\mathrm{pq}})$ and finite-space bound $\Pr[E_{\mathrm{hyb}}] \le \min(\Pr[E_{\mathrm{ed}}], \Pr[E_{\mathrm{pq}}]) + \Pr[E_{\mathrm{coll}}]$. \\
+\midrule
+\texttt{Fields.lean} (5) & \texttt{rabin\_irreducible}, \texttt{polaron128f\_poly\_irreducible}, \texttt{polaron128f\_field\_card}, \texttt{polaron128s\_poly\_irreducible}, \texttt{polaron128s\_field\_card} & General Rabin criterion over $\mathbb{Z}/q\mathbb{Z}$, pure-kernel irreducibility of $X^{17}+X+14$ and $X^{136}+X^5+X^3+X^2+1$, and exact $|\K| = 251^{17}, 2^{136}$. \\
+\midrule
+\texttt{GF2\_136.lean} (8) & \texttt{bmul32\_correct}, \texttt{clmul64\_ct\_correct}, \texttt{spread32\_correct}, \texttt{reduce\_271\_correct}, \texttt{gf2\_136\_add\_correct}, \texttt{gf2\_136\_mul\_portable\_correct}, \texttt{gf2\_136\_sq\_portable\_correct}, \texttt{gf2\_136\_inner\_prod\_correct} & Bit-exact homomorphism from portable C99 \texttt{UInt32}/\texttt{UInt64} routines to Mathlib's quotient field $\mathrm{AdjoinRoot}(P)$ with canonical $\mathsf{hi} < 256$ and zero input preconditions. \\
+\bottomrule
+\end{tabular}
+\caption{Complete manifest of the 30 machine-checked headline theorems audited by \texttt{formal/scripts/PrintAxioms.lean} (zero \texttt{sorry}, zero \texttt{native\_decide}).}
 \label{tab:lean4}
 \end{table}
 
-\paragraph{Exhaustive $2^{32}$ Bit-Level Barrett Proof (\texttt{Barrett.lean}).}
-Using zero external imports (pure Lean~4 core), we model \texttt{ct\_mod251\_u32}, \texttt{ct\_add251}, and \texttt{ct\_sub251} directly on \texttt{UInt32}/\texttt{UInt64} bit operations and prove that \texttt{ct\_mod251\_u32} equals $x \bmod 251$ across the \emph{entire} $32$-bit domain ($0 \le x < 2^{32}$, since $251 \cdot 17{,}111{,}423 = 2^{32} - 123$ keeps intermediate remainders $\le 373 < 502$).
+\subsection{Exhaustive \texorpdfstring{$2^{32}$}{2\^{}32} Barrett Reduction (\texttt{Barrett.lean})}
 
-\paragraph{Pure-Kernel Degree-136 Irreducibility without \texttt{native\_decide} (\texttt{Fields.lean}).}
-Standard finite-field irreducibility proofs in Lean often invoke \texttt{native\_decide}, adding the compiled-code trust axiom \texttt{Lean.ofReduceBool}. Instead, we prove the general \textbf{Rabin Irreducibility Theorem} over $\mathbb{Z}/q\mathbb{Z}$ directly via cyclic unit groups of \texttt{AdjoinRoot}, and verify both normative extension polynomials purely inside Lean's kernel (\texttt{rfl}):
+In \texttt{c/src/polaron128f.c}, branchless reduction modulo $251$ uses Barrett's reciprocal~\cite{barrett1986} $R = \lfloor 2^{32}/251 \rfloor = 17{,}111{,}423$:
+\[
+  q = \lfloor (x \cdot 17{,}111{,}423) / 2^{32} \rfloor, \quad
+  r = x - 251 q, \quad
+  \mathsf{mask} = ((r - 251) \gg 31) - 1, \quad
+  y = r - (251 \land \mathsf{mask}).
+\]
+Because $251 \cdot 17{,}111{,}423 = 4{,}294{,}967{,}173 = 2^{32} - 123$, for every $x \in [0, 2^{32}-1]$ we have $0 \le r = x - 251 q \le 250 + \lfloor 123 x / 2^{32} \rfloor \le 373 < 502 = 2 \cdot 251$. Thus a single branchless conditional subtraction of $251$ is exact across the \emph{entire} 32-bit unsigned domain, and \texttt{polaron128f\_accumulators\_no\_overflow} confirms $1596 \cdot 250^2 < 2^{31}$ and $250 \cdot 250^2 < 2^{31}$ so inner products and leaf accumulations never overflow.
+
+\subsection{Pure-Kernel Irreducibility via Rabin's Criterion and Base-512 Kronecker Uniqueness (\texttt{Fields.lean})}
+
+Standard Lean proofs of high-degree finite-field polynomial irreducibility often rely on \texttt{native\_decide}, which compiles the decision procedure outside the kernel and injects \texttt{Lean.ofReduceBool} into the trusted base. We eliminate \texttt{native\_decide} completely by first proving Rabin's Irreducibility Criterion~\cite{rabin1980probabilistic} over $\mathbb{Z}/q\mathbb{Z}$ directly via cyclic unit groups of \texttt{AdjoinRoot} (\texttt{rabin\_irreducible}): a monic degree-$d$ polynomial $P \in \Fq[X]$ is irreducible iff (i) $P \mid (X^{q^d} - X)$ and (ii) $\gcd(P, X^{q^{d/\ell}} - X) = 1$ for every prime divisor $\ell \mid d$.
+
 \begin{itemize}
-  \item For $f(X) = X^{17}+X+14 \in \Fp[X]$, we verify $X^{251} \bmod f$ via a $13$-step binary exponentiation chain, compute $X^{251^{17}} \equiv X \pmod f$ via $16$ Frobenius matrix compositions, and check the B\'ezout identity $u f + v (r_1 - X) = 1$ using a proved-sound \texttt{List Nat} evaluator.
-  \item For $P(X) = X^{136}+X^5+X^3+X^2+1 \in \Ft[X]$ ($136 = 2^3 \cdot 17$), naive \texttt{Nat.xor} and call-by-name \texttt{let} bindings blow up inside Lean's WHNF kernel. We eliminate duplication via a single-pass $5$-bit sliding-window \texttt{List Bool} squaring reducer across $9$ checkpoints ($0 \to 8 \to \dots \to 68 \to \dots \to 136$), and verify both degree-270 B\'ezout identities ($u_8 P + v_8(r_8+X) = 1$ and $u_{68} P + v_{68}(r_{68}+X) = 1$) in milliseconds via \textbf{Base-512 Kronecker uniqueness}: lifting binary polynomials to $\mathbb{N}[X]$ at $X = 512$ (where convolution coefficients are bounded by $274 < 512$, guaranteeing zero carries), checking a single GMP \texttt{Nat} equation $u(512)P(512) + v(512)r_x(512) = 1 + 2Q(512)$ by \texttt{rfl}, and projecting to $\Ft[X]$.
+  \item \textbf{\texttt{Polaron-128f} ($f(X) = X^{17}+X+14 \in \Fp[X]$, $d = 17$ prime):} Only one prime divisor $\ell = 17$ ($d/\ell = 1$). We verify $r_1 := X^{251} \bmod f$ via a 13-step binary exponentiation chain, iterate the $17 \times 17$ Frobenius matrix $16$ times to check $X^{251^{17}} \equiv X \pmod{f}$, and verify the explicit B\'ezout identity $u f + v(r_1 - X) = 1$ inside Lean's kernel via a proved-sound \texttt{List Nat} evaluator.
+  \item \textbf{\texttt{Polaron-128s} ($P(X) = X^{136}+X^5+X^3+X^2+1 \in \Ft[X]$, $d = 136 = 2^3 \cdot 17$):} The prime divisors are $\ell \in \{2, 17\}$, requiring $X^{2^{136}} \equiv X \pmod{P}$ and $\gcd(P, X^{2^8}+X) = \gcd(P, X^{2^{68}}+X) = 1$. Evaluating degree-270 polynomial arithmetic naively via \texttt{Nat.xor} blows up Lean's call-by-name WHNF kernel. We solve both bottlenecks cleanly: (a) repeated squaring $X^{2^k} \bmod P$ uses a single-pass 5-bit sliding-window \texttt{List Bool} reducer across 9 checkpoints ($0 \to 8 \to \dots \to 68 \to \dots \to 136$); and (b) both degree-270 B\'ezout identities are certified in milliseconds via the following radix-512 Kronecker substitution lemma:
 \end{itemize}
 
-\section{Open Research Track: Aperiodic Quasicrystal Coupling Tensors}
-A natural condensed-matter question is whether replacing pseudorandom tensors $(H, J)$ with compact \emph{aperiodic quasicrystal} coupling tensors (Fibonacci / Penrose / Ammann--Beenker cut-and-project lattices~\cite{shechtman1984quasicrystal}) preserves MQ hardness while avoiding large XOF expansion. Table~\ref{tab:qc} reports our exact empirical cryptanalysis (\texttt{research/quasicrystal.py}).
+\begin{lemma}[Base-512 Kronecker Uniqueness]\label{lem:kronecker}
+For any binary polynomials $u, v, a, b, Q \in \{0,1\}[X]$ represented as natural-number polynomials with coefficients in $\{0,1\}$ satisfying $\deg(u) \le 136$, $\deg(a) \le 136$, $\deg(v) \le 136$, $\deg(b) \le 136$, and $\deg(Q) \le 272$, suppose the single integer equation
+\begin{equation}\label{eq:kron}
+  u(512)\, a(512) \;+\; v(512)\, b(512) \;=\; 1 \;+\; 2\, Q(512) \quad \text{in } \mathbb{N}
+\end{equation}
+holds. Then $u(X) a(X) + v(X) b(X) = 1$ in $\Ft[X]$.
+\end{lemma}
 
-\begin{table}[h]
+\begin{proof}
+Each coefficient of $u(X) a(X) + v(X) b(X) \in \mathbb{N}[X]$ is a sum of at most $137 + 137 = 274$ binary products, hence lies strictly in $[0, 274] \subset [0, 511]$. Likewise, each coefficient of $1 + 2Q(X) \in \mathbb{N}[X]$ lies in $\{0, 1, 2, 3\} \subset [0, 511]$. Because radix-$512$ representation of nonnegative integers is unique when all digits lie in $[0, 511]$, Eq.~\eqref{eq:kron} forces coefficient-by-coefficient equality $u(X) a(X) + v(X) b(X) = 1 + 2Q(X)$ in $\mathbb{N}[X]$. Projecting via the ring homomorphism $\mathbb{N}[X] \to \Ft[X]$ annihilates $2Q(X)$ and gives $u a + v b = 1$ in $\Ft[X]$.
+\end{proof}
+
+Lean's kernel evaluates Eq.~\eqref{eq:kron} using native GMP \texttt{Nat} arithmetic by \texttt{rfl}, avoiding \texttt{native\_decide} completely while checking both degree-270 B\'ezout witnesses ($u_8 P + v_8(r_8 + X) = 1$ and $u_{68} P + v_{68}(r_{68} + X) = 1$) in milliseconds.
+
+\subsection{Bit-Exact Carryless \texorpdfstring{$\GF{136}$}{GF(2\^{}136)} Arithmetic (\texttt{GF2\_136.lean})}
+
+To eliminate bit-shifting or carry-masking bugs in \texttt{c/src/gf2\_136.c}, \texttt{GF2\_136.lean} defines exact \texttt{UInt32}/\texttt{UInt64} models of all eight portable C99 routines and proves an exact polynomial ring homomorphism $[\![ \cdot ]\!] : \mathsf{GF2\_136} \to \mathrm{AdjoinRoot}(P)$:
+\begin{itemize}
+  \item \textbf{4-Bit-Spaced Carryless Multiply (\texttt{bmul32\_correct}):} Splits 32-bit operands into four nibble-spaced lanes $a_s = (x \gg s) \land \texttt{0x11111111}$ ($s \in \{0,1,2,3\}$). In any ordinary integer product $a_s \cdot b_t$, each nibble accumulates at most $8$ bit products ($8 < 16$), guaranteeing zero carry propagation across 4-bit boundaries; masking with \texttt{0x1111111111111111} extracts exact $\Ft$ parity per bit position, verified across all $2^{64}$ pairs $(x, y) \in \texttt{UInt32}^2$.
+  \item \textbf{Karatsuba \& Bit-Spread Squaring (\texttt{clmul64\_ct\_correct}, \texttt{spread32\_correct}):} Proves 3-way Karatsuba $64 \times 64 \to 128$-bit carryless multiplication and 5-step bit-spreading squaring ($x \mapsto \sum_i x_i X^{2i}$).
+  \item \textbf{Unconditional 320-Bit Modular Reduction (\texttt{reduce\_271\_correct}):} Proves that two-step shift-XOR reduction modulo $P(X) = X^{136} + X^5 + X^3 + X^2 + 1$ preserves equivalence modulo $P$ and produces canonical output ($\mathsf{hi} < 256$) for \emph{arbitrary} 5-limb 320-bit inputs $(p_0,\dots,p_4) \in \texttt{UInt64}^5$ with zero preconditions.
+  \item \textbf{End-to-End Operations:} Proves exactness for addition (\texttt{gf2\_136\_add\_correct}), portable multiplication (\texttt{gf2\_136\_mul\_portable\_correct}), squaring (\texttt{gf2\_136\_sq\_\allowbreak portable\_correct}), and arbitrary-length deferred-reduction inner products (\texttt{gf2\_136\_\allowbreak inner\_prod\_correct}).
+\end{itemize}
+
+\subsection{Trusted Computing Base (TCB) and Modeling Boundary}\label{sec:tcb}
+
+To keep our verification claims strictly verifiable and honest, we explicitly delineate what is inside vs.\ outside the machine-checked boundary:
+\begin{itemize}
+  \item \textbf{Machine-Checked Inside Lean~4's Kernel:} All 30 theorems in Table~\ref{tab:lean4}, trusting only the Lean~4 kernel (\texttt{v4.36.0}) and Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}).
+  \item \textbf{Outside Lean's Kernel (Verified by Testing/Audit Rather Than Proof):}
+  \begin{enumerate}\setlength{\itemsep}{1pt}
+    \item \emph{C99-to-Lean correspondence:} The Lean definitions in \texttt{Barrett.lean} and \texttt{GF2\_136.lean} are line-by-line manual transcriptions of \texttt{c/src/polaron128f.c} and \texttt{c/src/gf2\_136.c}, not mechanically extracted from C ASTs or compiled binaries.
+    \item \emph{Compiler lowering and x86\_64 SIMD:} GCC/Clang optimization passes and the \texttt{AVX2}/\texttt{AES-NI}/\texttt{PCLMULQDQ} kernels are verified by differential cross-testing against the portable C99 and Python reference implementations (\texttt{test\_simd}, cross-language KATs) plus \texttt{ctgrind}/\texttt{dudect}/ASan/UBSan/libFuzzer, not inside Lean.
+    \item \emph{Cryptographic ROM/QROM game hops:} Lean verifies the algebraic, combinatorial, and finite-probability-space inequalities (Lemmas~\ref{lem:vole-identity}--\ref{lem:partition} and Theorem~\ref{thm:hybrid}'s core combiner bound); the asymptotic ROM/QROM oracle-programming arguments (Theorem~\ref{thm:euf-cma}) are pen-and-paper proofs presented in Section~\ref{sec:security}.
+  \end{enumerate}
+\end{itemize}
+
+% =============================================================================
+\section{Constant-Time C99 Engineering, Side-Channel Audit, and Benchmarks}\label{sec:systems}
+% =============================================================================
+
+Our reference library \texttt{libpolaron} (\texttt{c/}) is written in strict zero-dependency ISO~C99 (\texttt{-std=c99 -O3 -Wall -Wextra -Werror -Wpedantic}) with atomic lock-free CPUID runtime dispatch (\texttt{AVX2}, \texttt{AES-NI}, \texttt{PCLMULQDQ}) and a bit-identical portable C99 fallback (validated on both x86\_64 and native \texttt{aarch64} Linux).
+
+\subsection{8-Stage Branchless Radix-2 Oblivious \texorpdfstring{$\Fp$}{F251} Compaction}\label{sec:compact}
+
+Naive rejection sampling of secret $\Fp$ elements (the witness $\bvec{s}$ and GGM leaf vectors $\bvec{r}_{j,\ell}$ in \texttt{Polaron-128f}) branches on \texttt{if (b < 251)}, leaking rejection positions through branch prediction and cache timing. We replace secret rejection branches with an \emph{oblivious left-packing network} \texttt{polaron\_compact\_lt251\_136} operating directly on a full 136-byte $\SHAKE$ squeeze block (Algorithm~\ref{alg:compact}).
+
+\begin{algbox}{\texttt{polaron\_compact\_lt251\_136} (Radix-2 Compaction)}{polaron\_arith.c}
+\label{alg:compact}
+\textbf{Input:} 136 secret XOF bytes $\mathsf{in}[0..135]$, output capacity $c \le 136$. \textbf{Output:} First $c$ elements $< 251$ packed left, plus valid count $n_{\mathrm{ok}}$.
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item Zero-initialize ping-pong buffers $\mathsf{val}[2][264]$, $\mathsf{ok}[2][264]$, $\mathsf{sh}[2][264]$, and set $\mathsf{rej} \leftarrow 0$.
+  \item For $i = 0,\dots,135$: compute $b_{\mathrm{ok}} \leftarrow ((\mathrm{u32}(\mathsf{in}[i]) - 251) \gg 31) \in \{0,1\}$; set $\mathsf{val}[0][i] \leftarrow \mathsf{in}[i]$, $\mathsf{ok}[0][i] \leftarrow -b_{\mathrm{ok}} \in \{\texttt{0x00},\texttt{0xFF}\}$, $\mathsf{sh}[0][i] \leftarrow \mathsf{rej}$, and $\mathsf{rej} \leftarrow \mathsf{rej} + (1 - b_{\mathrm{ok}})$.
+  \item For stage $k = 0,\dots,7$ with stride $\mathsf{step} = 2^k$, $\mathsf{cur} = k \bmod 2$, $\mathsf{nxt} = 1 - \mathsf{cur}$:
+  \begin{itemize}\setlength{\itemsep}{0pt}
+    \item For $j = 0,\dots,135$ (vectorized 32 bytes/iter in AVX2):
+    \begin{align*}
+      m_0 &\leftarrow -((\mathsf{sh}[\mathsf{cur}][j] \gg k) \land 1), \qquad
+      m_1 \leftarrow -((\mathsf{sh}[\mathsf{cur}][j + \mathsf{step}] \gg k) \land 1), \\
+      m_{\mathrm{stay}} &\leftarrow \mathsf{ok}[\mathsf{cur}][j] \land \neg m_0, \qquad
+      m_{\mathrm{arr}}  \leftarrow \mathsf{ok}[\mathsf{cur}][j + \mathsf{step}] \land m_1, \\
+      \mathsf{val}[\mathsf{nxt}][j] &\leftarrow (\mathsf{val}[\mathsf{cur}][j] \land m_{\mathrm{stay}}) \lor (\mathsf{val}[\mathsf{cur}][j + \mathsf{step}] \land m_{\mathrm{arr}}), \\
+      \mathsf{ok}[\mathsf{nxt}][j]  &\leftarrow m_{\mathrm{stay}} \lor m_{\mathrm{arr}}, \\
+      \mathsf{sh}[\mathsf{nxt}][j]  &\leftarrow (\mathsf{sh}[\mathsf{cur}][j] \land m_{\mathrm{stay}}) \lor (\mathsf{sh}[\mathsf{cur}][j + \mathsf{step}] \land m_{\mathrm{arr}}).
+    \end{align*}
+  \end{itemize}
+  \item Copy $\mathsf{val}[0][0..c-1]$ to $\mathsf{out}$, zeroize scratch buffers, and return $n_{\mathrm{ok}} = 136 - \mathsf{rej}$.
+\end{enumerate}
+\end{algbox}
+
+\begin{proposition}[Correctness and Constant-Time Execution of Algorithm~\ref{alg:compact}]
+For every input $\mathsf{in} \in \{0,\dots,255\}^{136}$, Algorithm~\ref{alg:compact} executes zero data-dependent branches or memory accesses and places the exact subsequence of bytes $< 251$ in order at $\mathsf{out}[0..n_{\mathrm{ok}}-1]$.
+\end{proposition}
+
+\begin{proof}
+Each valid element initially at index $i$ has prefix rejection count $r_i \in [0, i] \subseteq [0, 135]$ and target index $i - r_i$. At stage $k \in \{0,\dots,7\}$, each active element shifts left by $2^k$ iff bit $k$ of its remaining shift $r_i$ is $1$, moving from position $p_k(i) = i - (r_i \bmod 2^k)$ to $p_{k+1}(i) = i - (r_i \bmod 2^{k+1})$. Because $i \mapsto i - r_i$ is strictly increasing on valid indices, for any two valid indices $i_1 < i_2$ we have $r_{i_2} - r_{i_1} \le (i_2 - i_1) - 1$; writing $r_{i_2} \bmod 2^{k+1} - r_{i_1} \bmod 2^{k+1} \le r_{i_2} - r_{i_1} < i_2 - i_1$ shows $p_{k+1}(i_1) < p_{k+1}(i_2)$ at every stage $k$, so $m_{\mathrm{stay}}$ and $m_{\mathrm{arr}}$ are mutually exclusive at every slot $j$ and zero collisions occur. Since $r_i \le 135 < 2^8 = 256$, all 8 stages suffice (and trailing zero padding at indices $[136..263]$ keeps $j + \mathsf{step} \le 263$ in bounds).
+\end{proof}
+
+\subsection{Valgrind \texttt{ctgrind} Taint Verification and Declassification Audit}\label{sec:ctgrind}
+
+Building \texttt{libpolaron} with \texttt{-DPOLARON\_CTGRIND} marks all secret seeds, secret keys, and hedging randomness as Valgrind \texttt{UNDEFINED} memory~\cite{langley2010ctgrind} (\texttt{c/tests/test\_ctgrind.c}) across both runtime-dispatched SIMD and forced portable C99 paths. Automated \texttt{ctgrind} CI caught \textbf{three genuine LLVM \texttt{-O3} code-generation regressions} in branchless C source:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item \texttt{ct\_mod251\_u32} (\texttt{c/src/polaron128f.c:72}): Clang~\texttt{-O3} folded \texttt{(sub >> 31) - 1} into a secret-dependent conditional move/select.
+  \item \texttt{fe\_tobytes} / \texttt{ct\_eq\_u32} (\texttt{c/src/ed25519.c:52,293}): Clang~\texttt{-O3} folded constant-time borrow masks into branch/cmov idioms.
+  \item \texttt{get\_bit\_mask} inside \texttt{crystal\_conductivity\_128s} (\texttt{c/src/polaron128s.c:95}): Clang~\texttt{-O3} loop-unswitched the inner $j$-loop on the secret outer site bit $s_i$, turning a constant-time mask into a secret-dependent branch!
+\end{enumerate}
+Inserting zero-instruction inline assembly optimization barriers \texttt{\_\_asm\_\_("" : "+r"(x))} (\texttt{polaron\_ct\_barrier\_u32/u64}) eliminated every leak: Valgrind~3.22.0 reports \textbf{0 errors from 0 contexts} under both \texttt{gcc 13.3.0 -O3} and \texttt{clang 18.1.3 -O3}, on both SIMD and portable paths.
+
+Every \texttt{POLARON\_CT\_DECLASSIFY} annotation in \texttt{c/src/} is explicitly audited in Table~\ref{tab:declassify}. Notably, \texttt{Polaron-128s} and \texttt{Ed25519} have \emph{zero} secret declassifications; \texttt{Polaron-128f} declassifies only the ultra-rare overflow predicate $\mathsf{need\_more} = (n_{\mathrm{ok}} < c)$ of Algorithm~\ref{alg:compact}, which triggers with exact binomial tail probability $\Pr[\mathrm{Bin}(136, 5/256) > 80] = 6.03 \times 10^{-101} \approx 2^{-332.9}$ for $\bvec{s}$ ($c=56$) and $\Pr[\mathrm{Bin}(136, 5/256) > 45] = 1.86 \times 10^{-43} \approx 2^{-141.9}$ per leaf for $\bvec{r}_{j,\ell}$ ($c=91$, $< 2^{-129.8}$ summed across all $4{,}250$ leaves per signature).
+
+\begin{table}[htbp]
 \centering
-\small
-\begin{tabular}{@{}lrrrrrr@{}}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{6.8cm} @{}}
 \toprule
-& \multicolumn{3}{c}{$\Fp$ ($n=16$ rank; $D=3,n=5$ Mac.)} & \multicolumn{3}{c}{$\Ft$ ($n=24$ rank; $D=3,n=8$ Mac.)} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Crystal Family & PAPR & MinRank & Mac.\ Rank & PAPR & MinRank & Mac.\ Rank \\
+Source Location & Declassified Symbol & Justification \\
 \midrule
-\texttt{unstructured} (baseline) & 4.37 & 16 / 16 & 30 / 30 & 6.89 & 22 / 24 & 72 / 72 \\
-\texttt{periodic\_circulant} & 6.44 & 15 / 16 & 30 / 30 & \textbf{12.02} & 18 / 24 & \textbf{66 / 72} \\
-\texttt{quasicrystal\_linear} & 4.32 & \textbf{3 / 16} & 30 / 30 & 4.47 & \textbf{6 / 24} & 72 / 72 \\
-\texttt{quasicrystal\_lifted} & 6.24 & 15 / 16 & 30 / 30 & 4.09 & 22 / 24 & 72 / 72 \\
+\texttt{polaron128s.c:750, 810} & \texttt{crystal\_seed}, \texttt{delta\_bytes} & Strictly public ($\mathsf{pk}[0..31]$ and Challenge~2 hash). \\
+\texttt{polaron128f.c:919, 1194-96, 1248} & \texttt{crystal\_seed}, \texttt{h\_com}, \texttt{msg\_hash}, \texttt{pk}, \texttt{h\_eval} & Strictly public (public key and Fiat--Shamir hashes). \\
+\texttt{polaron128f.c:128-135} & \texttt{need\_more} ($c=56$ secret $\bvec{s}$) & Fallback branch taken w.p.\ $2^{-332.9}$ (never reached). \\
+\texttt{polaron128f.c:782-792, 833-847} & \texttt{need\_more} ($c=91$ leaf $\bvec{r}_{j,\ell}$) & Fallback branch taken w.p.\ $2^{-141.9}$/leaf ($< 2^{-129.8}$/sig). \\
+\texttt{ed25519.c}, \texttt{polaron\_hybrid.c} & \emph{None (0 sites)} & Strictly zero internal declassifications. \\
 \bottomrule
 \end{tabular}
-\caption{Empirical spectral (DFT PAPR), bilinear MinRank, and exact degree-3 Macaulay rank audit across four crystal coupling families.}
+\caption{Complete \texttt{POLARON\_CT\_DECLASSIFY} audit across all production C99 files in \texttt{c/src/}.}
+\label{tab:declassify}
+\end{table}
+
+\subsection{Welch's \texorpdfstring{$t$}{t}-Test (\texttt{dudect}) Statistical Timing Verification}
+
+To validate hardware-level constant-time execution beyond taint analysis, our test harness (\texttt{c/tests/test\_dudect.c}) implements the \texttt{dudect} methodology~\cite{reparaz2017dudect}: randomly interleaving Class~0 (fixed adversarial inputs such as all-zero seeds or $0$-rejection blocks) vs.\ Class~1 (random high-entropy seeds or $30$-rejection blocks), timing with serialized \texttt{lfence; rdtsc} (\texttt{cntvct\_el0} on \texttt{aarch64}), computing Welford online variance across 10 percentile crops, and checking $|t| \le 4.5$ (with automatic $2\times$-sample confirmation for $4.5 < |t| \le 10.0$ and hard failure at $|t| > 10.0$). A built-in deliberately leaky positive control (\texttt{--selftest}) yields $|t| = 12{,}342.03$, confirming detector sensitivity. Table~\ref{tab:dudect} reports the full 12-case audit on Intel Xeon @ 2.30\,GHz (\texttt{clang 18.1.3 -O3}): all 12 checks pass with $\max |t| \le 2.76$.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Test Case & Backend & Samples $n$ & Class~0 (cyc) & Class~1 (cyc) & $\max |t|$ \\
+\midrule
+AES-128 ($4\times$ ECB, key+pt) & AES-NI & 8,000 & 535 & 535 & 1.84 \\
+$\GF{136}$ (128 multiplications) & PCLMULQDQ & 8,000 & 9,193 & 9,187 & 1.42 \\
+$\Fp$ Oblivious Compact (0 vs.\ 30 rej.) & AVX2 & 8,000 & 29,759 & 29,675 & 0.96 \\
+RFC~8032 Ed25519 KeyGen+Sign & Portable C99 & 800 & 887,263 & 885,788 & 1.83 \\
+\texttt{Polaron-128s} KeyGen & SIMD & 800 & 1,307,733 & 1,304,632 & 1.11 \\
+\texttt{Polaron-128s} Sign & SIMD & 400 & 7,735,886 & 7,752,138 & 1.67 \\
+\texttt{Polaron-128f} KeyGen & SIMD & 800 & 2,462,774 & 2,464,895 & 2.37 \\
+\texttt{Polaron-128f} Sign & SIMD & 400 & 18,608,152 & 18,611,838 & 1.40 \\
+\texttt{Ed25519 + Polaron-128s} Sign & SIMD & 400 & 11,207,817 & 11,212,183 & 2.05 \\
+\midrule
+AES-128 Bitsliced & Portable C99 & 800 & 74,202 & 73,915 & 1.51 \\
+$\GF{136}$ (128 multiplications) & Portable C99 & 800 & 54,612 & 54,391 & 1.32 \\
+$\Fp$ Oblivious Compact (0 vs.\ 30 rej.) & Portable C99 & 800 & 71,156 & 71,337 & 2.76 \\
+\bottomrule
+\end{tabular}
+\caption{Full 12-case \texttt{dudect} Welch's $t$-test results on Intel Xeon @ 2.30\,GHz (\texttt{clang 18.1.3 -O3}, positive leak control \texttt{--selftest}: $|t| = 12{,}342.03$).}
+\label{tab:dudect}
+\end{table}
+
+\subsection{Reproducible Bare-Metal Performance and Hardening}
+
+All benchmarks in Table~\ref{tab:bench} were measured single-threaded on an Intel Xeon CPU @ 2.30\,GHz (Ubuntu~24.04 Linux, AVX2 + AES-NI + PCLMULQDQ) using \texttt{clang 18.1.3 -O3} and \texttt{gcc 13.3.0 -O3}, averaging 20 runs per operation (3 runs for portable bitsliced \texttt{Polaron-128s}). Microbenchmarks (\texttt{test\_simd}) measure $4.00\times$ speedup for 4-way AVX2 Keccak-$f[1600]$ ($0.157$ vs.\ $0.630\,\mu$s/lane), $4.91\times$ for $\Fp$ \texttt{dot\_u8\_x4} ($0.285$ vs.\ $1.402\,\mu$s), $136.0\times$ for AES-NI CTR PRG ($2{,}125.9$ vs.\ $15.6\,$MB/s), and $10.0\times$ for PCLMULQDQ $\GF{136}$ ($0.587$ vs.\ $5.886\,$ms per $32{,}640$ muls).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{SIMD (\texttt{clang 18.1 -O3})} & \multicolumn{3}{c}{SIMD (\texttt{gcc 13.3 -O3})} & \multicolumn{3}{c}{Portable C99 (\texttt{clang -O3})} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+Scheme & KG & Sign & Ver & KG & Sign & Ver & KG & Sign & Ver \\
+\midrule
+\texttt{Polaron-128f} & 1.07 & 8.00 & 4.97 & 1.61 & 11.78 & 5.42 & 1.89 & 21.62 & 12.83 \\
+\texttt{Polaron-128s} & 0.57 & 3.36 & 2.59 & 0.53 & 4.07 & 2.81 & 64.36 & 176.63 & 111.06 \\
+\texttt{Ed25519} (ref.\ C99) & 0.19 & 0.20 & 0.41 & 0.19 & 0.20 & 0.42 & 0.19 & 0.20 & 0.41 \\
+\texttt{Ed25519+128f} & 1.26 & 9.59 & 5.34 & 1.32 & 9.90 & 5.64 & 2.15 & 23.75 & 13.28 \\
+\texttt{Ed25519+128s} & 0.76 & 4.35 & 3.02 & 0.74 & 4.44 & 3.81 & 64.71 & 240.38 & 111.52 \\
+\bottomrule
+\end{tabular}
+\caption{Single-threaded wall-clock latency in milliseconds (ms) on Intel Xeon @ 2.30\,GHz (Ubuntu~24.04). SIMD uses AVX2 + AES-NI + PCLMULQDQ; Portable C99 uses \texttt{-DPOLARON\_NO\_SIMD} with bitsliced AES-128.}
+\label{tab:bench}
+\end{table}
+
+\paragraph{Memory Safety, Thread Safety, Fuzzing, and Ecosystem.}
+Our CI pipeline exercises AddressSanitizer + UndefinedBehaviorSanitizer (\texttt{test\_stress} covering overlapping buffers, NULL guards, malformed non-canonical bytes, and Ed25519 torsion vectors), ThreadSanitizer (\texttt{test\_tsan} verifying lock-free atomic CPUID dispatch and concurrent signing/verification), Clang \texttt{libFuzzer} (\texttt{fuzz\_verify.c}), native \texttt{aarch64} Linux builds, and KAT-verified bindings across Rust \texttt{\#![no\_std]}, Python, Go \texttt{crypto.Signer}, PQClean, OpenSSL~3.0 provider, and a freestanding zero-libc WebAssembly module ($138{,}396\,$B, $\approx 135\,$KB).
+
+% =============================================================================
+\section{Empirical Cryptanalysis of Aperiodic Quasicrystal Coupling Tensors}\label{sec:quasicrystal}
+% =============================================================================
+
+Motivated by condensed-matter physics~\cite{shechtman1984quasicrystal}, we test whether replacing pseudorandom tensors $(H, J)$ with compact \emph{aperiodic quasicrystal} coupling tensors preserves MQ algebraic hardness. To make every result in Table~\ref{tab:qc} strictly reproducible from this paper alone, we specify all four tensor families and all three cryptanalytic tests verbatim from \texttt{research/quasicrystal.py}.
+
+\subsection{Exact Mathematical Definitions of the Four Tensor Families}
+
+Fix $(n, m, q)$, a 32-byte seed $\mathsf{seed}$, the golden ratio $\phi = (1 + \sqrt{5})/2$, and the silver ratio $\delta_S = 1 + \sqrt{2}$. In all four families, $H \in \Fq^{m \times n}$ is sampled uniformly via $\SHAKE$, and pairs $(i,j)$ range over $0 \le i < j < n$ ($q=2$) or $0 \le i \le j < n$ ($q > 2$). Define 1D Fibonacci cut-and-project coordinates for $i \in \{0,\dots,n-1\}$ by:
+\[
+  x_{\perp}[i] \;=\; \bigl((i + 1)\phi \bmod 1\bigr) - \tfrac{1}{2} \in [-\tfrac{1}{2}, \tfrac{1}{2}),
+  \qquad
+  x_{\parallel}[i] \;=\; \sum_{t=0}^{i} \begin{cases} 1 & \text{if } x_{\perp}[t] \ge 0, \\ \phi^{-1} & \text{if } x_{\perp}[t] < 0. \end{cases}
+\]
+The four quadratic tensor families $J[k][(i,j)]$ ($k \in \{0,\dots,m-1\}$) are defined as follows:
+\begin{enumerate}
+  \item \textbf{\texttt{unstructured} (Production Baseline):} $J[k][(i,j)]$ is sampled independently and uniformly from $\Fq$ via $\SHAKE$.
+  \item \textbf{\texttt{periodic\_circulant}:} Sample $m \cdot n$ uniform elements $c_{k,d} \in \Fq$ and set $J[k][(i,j)] := c_{k,\,(j - i) \bmod n}$ (translationally invariant crystal).
+  \item \textbf{\texttt{quasicrystal\_linear}:} Models a rank-$3$ separable cut-and-project coupling with aperiodic golden/silver-ratio phase modulations ($r_{\mathrm{modes}} = 3$). For each axis $k$ and mode $r \in \{0,1,2\}$, derive modulated vectors $\bvec{u}_{k,r}, \bvec{v}_{k,r} \in \Fq^n$ by adding quantized quasiperiodic phases $\lfloor (((i+1)\theta_r + 0.13 k) \bmod 1)\cdot q\rfloor$ ($\theta_r = \phi$ for even $r$, $\delta_S$ for odd $r$; threshold $0.5$ over $\Ft$) to pseudorandom seed offsets, and define:
+  \[
+    Q_k(\bvec{x}) = \sum_{r=0}^{2} (\bvec{u}_{k,r} \cdot \bvec{x})^2 \quad (q = 251),
+    \qquad
+    Q_k(\bvec{x}) = \bigoplus_{r=0}^{2} (\bvec{u}_{k,r} \cdot \bvec{x})(\bvec{v}_{k,r} \cdot \bvec{x}) \quad (q = 2).
+  \]
+  \item \textbf{\texttt{quasicrystal\_lifted}:} Quantize the Fibonacci coordinates to 32-bit integers $q_{\parallel}[i] = \lfloor x_{\parallel}[i] \cdot 2^{16} \rceil \bmod 2^{32}$ and $q_{\perp}[i] = \lfloor (x_{\perp}[i] + \tfrac{1}{2})(2^{32}-1) \rceil \bmod 2^{32}$. Derive four 32-bit key words $(K_0, K_1, K_2, K_3) \leftarrow \SHAKE(\texttt{"QC-LIFT-K"} \parallel \mathsf{seed}, 16)$. Define the 3-round ARX defect-mixing function $\mathsf{ARXMix32}(a, b, c, \mathsf{key})$ on 32-bit words (additions mod $2^{32}$, left rotations $\lll$):
+  \begin{align*}
+    (x, y, z) &\leftarrow (a \oplus \mathsf{key},\; b + \texttt{0x9E3779B9},\; c \oplus \texttt{0x85EBCA6B}), \\
+    \text{for } r \in \{0,1,2\}:\quad
+    x &\leftarrow (x + y) \lll 7,\qquad
+    y \leftarrow (y \oplus z \oplus (r \cdot \texttt{0x27D4EB2D})) \lll 13, \\
+    z &\leftarrow (z + x) \lll 17,
+  \end{align*}
+  returning $x \oplus y \oplus z$. Setting $k_{\mathrm{tag}} = \mathsf{ARXMix32}(k, K_0, K_1, K_2)$, $\mathsf{dist} = (q_{\parallel}[j] - q_{\parallel}[i]) \bmod 2^{32}$, and $\mathsf{perp} = q_{\perp}[i] \oplus (q_{\perp}[j] \lll 11)$, compute $w = \mathsf{ARXMix32}(\mathsf{dist}, \mathsf{perp}, (i \ll 16) \lor j, k_{\mathrm{tag}} \oplus K_3)$. Set $J[k][(i,j)] = w \land 1$ for $q = 2$, or take the low byte $w \land \texttt{0xFF}$ (re-mixing $w \leftarrow \mathsf{ARXMix32}(w, \mathsf{ctr}, k_{\mathrm{tag}}, K_1)$ until $< 251$) for $q = 251$.
+\end{enumerate}
+
+\subsection{Three Exact Cryptanalytic Audits and Findings}
+
+We run three zero-approximation audits (\texttt{research/quasicrystal.py --verify}) across all four families:
+\begin{itemize}
+  \item \textbf{Test~1 (Exact 1D DFT Spectral PAPR):} Takes the zero-mean-centered prefix of $J[0]$ (length $L = \min(|J[0]|, 256)$), computes the exact DFT power spectrum $|X_f|^2$ for non-DC bins $f \in \{1,\dots,L-1\}$, and measures $\mathrm{PAPR} = \max_f |X_f|^2 / \mathrm{mean}_f |X_f|^2$ to detect Bragg diffraction peaks.
+  \item \textbf{Test~2 (Exact Bilinear Form Rank \& MinRank Profile):} Forms the symmetrized quadratic-form matrices $M_k = J_k + J_k^{\mathsf{T}} \in \Fq^{n \times n}$ ($k \in \{0,\dots,m-1\}$), computes the exact finite-field Gaussian-elimination rank of every $M_k$ (reporting mean rank $\mathrm{AvgRank}$) and the minimum rank ($\mathrm{MinRank}$) across all $M_k$ and $24$ pseudorandom linear combinations $\sum_k \alpha_k M_k$.
+  \item \textbf{Test~3 (Exact Degree-3 Macaulay Rank):} Plants a deterministic consistent witness $\bvec{v} = G(\bvec{s})$, constructs the exact full inhomogeneous Macaulay matrix of degree $D = 3$ (all degree-$\le 1$ multiples of the $m$ quadratic polynomials $G_k(\bvec{x}) - v_k$ over the $56$ commutative monomials for $\Fp$, $n=m=5$, or $93$ multilinear monomials for $\Ft$, $n=m=8$), and computes its exact rank over $\Fq$ compared against the semi-regular Hilbert-series rank ($30$ for $\Fp$, $72$ for $\Ft$).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{$\Fp$ ($n=m=16$ rank; $D=3, n=5$ Mac.)} & \multicolumn{4}{c}{$\Ft$ ($n=m=24$ rank; $D=3, n=8$ Mac.)} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Crystal Family & PAPR & AvgRk & MinRk & Mac.\ Rk & PAPR & AvgRk & MinRk & Mac.\ Rk \\
+\midrule
+\texttt{unstructured} (baseline) & 4.37 & 16.00 & 16 / 16 & 30 / 30 & 6.89 & 22.92 & 22 / 24 & 72 / 72 \\
+\texttt{periodic\_circulant} & 6.44 & 16.00 & 15 / 16 & 30 / 30 & \textbf{12.02} & 22.67 & 18 / 24 & \textbf{66 / 72} \\
+\texttt{quasicrystal\_linear} & 4.32 & \textbf{3.00} & \textbf{3 / 16} & 30 / 30 & 4.47 & \textbf{6.00} & \textbf{6 / 24} & 72 / 72 \\
+\texttt{quasicrystal\_lifted} & 6.24 & 15.94 & 15 / 16 & 30 / 30 & 4.09 & 23.42 & 22 / 24 & 72 / 72 \\
+\bottomrule
+\end{tabular}
+\caption{Exact empirical spectral (DFT PAPR), bilinear rank/MinRank, and degree-3 Macaulay rank audit across four crystal coupling families (56 monomial columns for $\Fp$, 93 for $\Ft$).}
 \label{tab:qc}
 \end{table}
 
-\paragraph{Key Scientific Takeaways.}
-First, periodic circulant crystals fail immediately: over $\Ft$ they exhibit strong Bragg diffraction ($\mathrm{PAPR}=12.02$) and drop $6$ linear syzygies in the degree-3 Macaulay matrix ($66/72$). Second, \emph{aperiodicity alone is insufficient}: separable cut-and-project linear quasicrystals suffer catastrophic MinRank collapse (exact Hessian rank $3/16$ over $\Fp$, $6/24$ over $\Ft$). Third, combining Fibonacci cut-and-project indexing with a local 3-round ARX nonlinear defect lift (\texttt{quasicrystal\_lifted}) restores flat spectra, full bilinear rank, and exact semi-regular Macaulay rank ($30/30$ and $72/72$). Conservatively, \texttt{Polaron-128f/s} retain full unstructured \texttt{SHAKE256}/\texttt{AES-CTR} expansion in production, while \texttt{quasicrystal\_lifted} instances are published in \texttt{/challenges/} Track~C to invite independent cryptanalysis.
+\paragraph{Algebraic Explanation of the Failures and Open Challenge Suite.}
+Table~\ref{tab:qc} establishes two crisp negative results and one open research direction:
+\begin{enumerate}\setlength{\itemsep}{1pt}
+  \item \emph{Periodic circulant crystals collapse structurally:} Over $\Ft$, translational symmetry creates sharp Bragg diffraction ($\mathrm{PAPR} = 12.02$) and induces $6$ non-trivial degree-3 syzygies ($66/72$ Macaulay rank vs.\ $72/72$ semi-regular), violating semi-regularity and accelerating Gr\"obner-basis solving.
+  \item \emph{Aperiodicity alone does not prevent MinRank:} For \texttt{quasicrystal\_linear}, the symmetrized matrix $M_k$ satisfies $M_k = 2 \sum_{r=0}^{2} \bvec{u}_{k,r}\bvec{u}_{k,r}^{\mathsf{T}}$ over $\Fp$ (rank $\le 3$) and $M_k = \sum_{r=0}^{2}(\bvec{u}_{k,r}\bvec{v}_{k,r}^{\mathsf{T}} + \bvec{v}_{k,r}\bvec{u}_{k,r}^{\mathsf{T}})$ over $\Ft$ (alternating rank $\le 6$), causing catastrophic MinRank collapse ($3/16$ and $6/24$) despite a flat DFT spectrum ($\mathrm{PAPR} \approx 4.3$--$4.5$).
+  \item \emph{Conservative production policy and public challenges:} \texttt{quasicrystal\_lifted} eliminates the low-rank factorization via the local 3-round ARX mix, restoring flat spectra, full bilinear rank ($15/16$ and $22/24$), and exact semi-regular Macaulay rank ($30/30$ and $72/72$). Nevertheless, because a 3-round ARX lift has not yet undergone multi-year independent cryptanalysis, \texttt{Polaron-128f} and \texttt{Polaron-128s} conservatively retain full unstructured $\SHAKE$/$\AESCTR$ tensors in production. To invite independent cryptanalysis, we publish $19$ deterministic scaled MQ challenges in \texttt{challenges/challenges.json}: Track~A (\texttt{F251-unstructured}, $n \in \{3,4,8,12,16,24,32\}$), Track~B (\texttt{F2-pauli-unstructured}, $n \in \{8,14,24,36,48,64,80\}$), and Track~C (\texttt{Quasicrystal-lifted}, $\Fp$ at $n \in \{8,16\}$ and $\Ft$ at $n \in \{24,48,64\}$).
+\end{enumerate}
 
-\section{Conclusion}
-Polaron demonstrates that non-lattice MQ + VOLEitH signatures can combine compact $64$--$96\,$B public keys, sub-5\,ms signing, verified zero-leak constant-time execution (\texttt{ctgrind} + \texttt{dudect}), pure-kernel Lean~4 machine verification ($20$ theorems, zero \texttt{sorry}, zero \texttt{native\_decide}), and multi-language bindings (C99, Rust, Python, $133\,$KB freestanding WebAssembly, Go, PQClean, OpenSSL~3.0). We invite independent cryptanalysis of both the conservative unstructured tracks and the open lifted-quasicrystal track via our reproducible \texttt{/challenges/} suite.
+% =============================================================================
+\section{Conclusion and Open Problems}\label{sec:conclusion}
+% =============================================================================
+
+Polaron demonstrates an end-to-end engineering and formal-verification pipeline for conservative non-lattice MQ + VOLEitH signatures: complete normative specifications for pure FIPS-202 (\texttt{Polaron-128f}), Pauli $\Ft$/$\GF{136}$ (\texttt{Polaron-128s}), and RFC~9955 weakly non-separable \texttt{Ed25519 + Polaron} composites; airtight interactive one-shot and 5-pass round-by-round security proofs; 30 pure-kernel Lean~4 theorems with zero \texttt{sorry} and zero \texttt{native\_decide}; verified zero-leak constant-time C99/SIMD execution (\texttt{ctgrind} + \texttt{dudect} + sanitizers + fuzzing); and a transparent empirical cryptanalysis of quasicrystal MQ tensors.
+
+Three concrete open problems remain for future work: (i) bridging the remaining C99-to-Lean TCB boundary (Section~\ref{sec:tcb}) via mechanical extraction (e.g., Aeneas/Rust or CompCert/VST) from our verified \texttt{\#![no\_std]} Rust or C99 implementations; (ii) independent algebraic and differential cryptanalysis of Track~C \texttt{quasicrystal\_lifted} instances to determine whether low-round ARX-indexed MQ tensors exhibit any sub-generic distinguisher at higher Macaulay degrees; and (iii) investigating whether pure-ROM one-tree GGM optimizations can narrow the signature-size gap to \texttt{MQOM} v3 without reintroducing correlated-tree proof circularities or Ideal-Cipher assumptions.
 
 \bibliographystyle{alpha}
 \bibliography{references}

@@ -374,26 +374,33 @@ class PolaronProfile:
 
 def compute_voleith_metrics(p: PolaronProfile) -> Dict[str, object]:
     """
-    Compute exact VOLEitH soundness (Baum et al. CRYPTO 2023 + Kales-Zaverucha),
-    QROM query lower bound, and exact PK / signature byte sizes.
+    Compute exact VOLEitH interactive one-shot and 5-pass round-by-round soundness
+    (Baum et al. CRYPTO 2023 + Kales-Zaverucha), QROM query lower bound, and exact
+    PK / signature byte sizes.
     """
-    # Consistency check error: q^(-pad_elems)
-    eps_cons_bits = p.pad_elems * math.log2(p.q)
+    pair_count = p.tau * (p.tau - 1) // 2
+    # Adaptive consistency check collision error across all C(tau, 2) tree pairs: C(tau, 2) / q^PAD
+    eps_cons_bits = p.pad_elems * math.log2(p.q) - math.log2(pair_count)
     # Extension-field quadratic random linear combination error: |K|^(-1) = q^(-ext_deg)
     eps_comb_bits = p.ext_deg * math.log2(p.q)
     # Degree-2 VOLEitH polynomial root bound across tau depth-D GGM trees: 2 / M_leaves^tau
     eps_vole_bits = p.tau * math.log2(p.m_leaves) - 1.0
 
-    # Union bound on one-shot soundness error: eps_total = 2^-cons + 2^-comb + 2^-vole
+    # Interactive one-shot soundness error: C(tau, 2)/q^PAD + 1/|K| + 2/M^tau
     eps_total = (2.0 ** (-eps_cons_bits)) + (2.0 ** (-eps_comb_bits)) + (2.0 ** (-eps_vole_bits))
     oneshot_soundness_bits = -math.log2(eps_total)
 
+    # 5-pass Round-by-Round (RBR) soundness errors for non-interactive Fiat-Shamir:
+    #   Round 1 (Challenge 1): eps_1 = C(tau, 2)/q^PAD + tau/|K|
+    #   Round 2 (Challenge 2): eps_2 = 2/M^tau
+    eps_rbr1 = (2.0 ** (-eps_cons_bits)) + p.tau * (2.0 ** (-eps_comb_bits))
+    rbr1_bits = -math.log2(eps_rbr1)
+    rbr2_bits = eps_vole_bits
+
     # Kales-Zaverucha 2-stage Fiat-Shamir splitting bound (classical hash queries)
-    # Stage 1 (CH1 grind) vs Stage 2 (DELTA grind): attacker cannot split below
-    # min(eps_comb, eps_vole) because Delta is derived strictly after A0_tilde/A1_tilde commit.
-    kz_classical_bits = min(eps_cons_bits, eps_comb_bits, eps_vole_bits)
-    # Quantum (QROM) offline hash grinding via Grover: ~ 0.5 * kz_classical_bits quantum queries
-    qrom_queries_bits = 0.5 * oneshot_soundness_bits
+    kz_classical_bits = min(rbr1_bits, rbr2_bits)
+    # Quantum (QROM) offline hash grinding via Grover: ~ 0.5 * min(rbr1_bits, rbr2_bits)
+    qrom_queries_bits = 0.5 * kz_classical_bits
 
     # Exact byte sizes matching SPEC.md
     if p.q == 2:
@@ -429,6 +436,8 @@ def compute_voleith_metrics(p: PolaronProfile) -> Dict[str, object]:
         "combination_bits": round(eps_comb_bits, 2),
         "vole_degree2_bits": round(eps_vole_bits, 2),
         "oneshot_soundness_bits": round(oneshot_soundness_bits, 2),
+        "rbr_round1_bits": round(rbr1_bits, 2),
+        "rbr_round2_bits": round(rbr2_bits, 2),
         "kz_classical_bits": round(kz_classical_bits, 2),
         "qrom_grover_queries_bits": round(qrom_queries_bits, 2),
     }

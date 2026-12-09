@@ -33,9 +33,11 @@ abbrev vole_single_axis := @PolaronFormal.VoleCompleteness.vole_single_axis_iden
 abbrev vole_compressed_completeness := @PolaronFormal.VoleCompleteness.voleith_compressed_completeness
 abbrev vole_char2_completeness := @PolaronFormal.VoleCompleteness.voleith_char2_completeness
 
--- 3. VOLEitH one-shot soundness & normative rational bounds (Paper Theorem 1)
+-- 3. VOLEitH one-shot & round-by-round soundness bounds (Paper Theorems 1 & 2)
+abbrev soundness_universal_hash_zero_card := @PolaronFormal.VoleSoundness.universal_hash_zero_card
 abbrev soundness_lincomb_zero_card := @PolaronFormal.VoleSoundness.lincomb_zero_card
 abbrev soundness_degree2_roots_le_two := @PolaronFormal.VoleSoundness.vole_degree2_roots_le_two
+abbrev soundness_selective_failure_class_sum := @PolaronFormal.VoleSoundness.selective_failure_class_sum_le_one
 abbrev soundness_polaron128f_bound := @PolaronFormal.VoleSoundness.polaron128f_soundness_bound
 abbrev soundness_polaron128s_bound := @PolaronFormal.VoleSoundness.polaron128s_soundness_bound
 
